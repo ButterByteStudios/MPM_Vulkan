@@ -8,6 +8,8 @@
 #define BIND_MAT (7)
 #define BIND_GBF (8)
 #define BIND_PBF (9)
+#define BIND_CH (10)
+
 
 #define BIND_PUBO (0)
 #define BIND_TUBO (1)
@@ -60,7 +62,7 @@ struct Bin
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] mass;
 	float[BIN_SIZE] hardening;
-	uint[BIN_SIZE] particleInBlock;
+	uint[BIN_SIZE] particleInCell;
 	uint[BIN_SIZE] materialId;
 	uint particleCount;
 };

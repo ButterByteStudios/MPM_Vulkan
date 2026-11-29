@@ -23,6 +23,11 @@ layout(set = 2, std430, binding = BIND_BW) writeonly buffer BinSSBOOut
 	Bin binsOut[];
 };
 
+layout(set = 0, std430, binding = BIND_CH) buffer CellHistogramSSBOInOut
+{
+	uint cellHistogram[];
+};
+
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 
 void main()
@@ -38,12 +43,14 @@ void main()
 	vec2 cellPos = binsIn[bIndex].position[currentPIndex];
 
 	// Find block index from pos = (floor(cellpos + 0.5) - 2) / 4
-	ivec2 blockCoords = ivec2(cellPos - 1.5) >> LOG2_G; // Divide by 4
+	uvec2 cellCoords = uvec2(cellPos - 1.5);
+	uvec2 blockCoords = cellCoords >> LOG2_G; // Divide by 4
 	uint block = particleBlockIndex(blockCoords.x, blockCoords.y);
 
-	uint particleInBlock = binsIn[bIndex].particleInBlock[currentPIndex];
-	uint nextPIndex = particleInBlock & BIN_MASK;
-	uint binInBlock = particleInBlock >> LOG2_BIN_SIZE;
+	uint particleInCell = binsIn[bIndex].particleInCell[currentPIndex];
+	uint cellOffset = cellHistogram[partialMorton(cellCoords.x, cellCoords.y)] + particleInCell;
+	uint nextPIndex = cellOffset & BIN_MASK;
+	uint binInBlock = cellOffset >> LOG2_BIN_SIZE;
 	uint nextBIndex = binOffsets[block] + binInBlock;
 
 	binsOut[nextBIndex].F[nextPIndex] = binsIn[bIndex].F[currentPIndex];

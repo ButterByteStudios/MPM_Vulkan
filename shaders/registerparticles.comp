@@ -41,6 +41,11 @@ layout(set = 0, std430, binding = BIND_PBF) buffer ParticleBlockFlagSSBOInOut
 	uint particleBlockFlag[];
 };
 
+layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
+{
+	uint cellHistogram[];
+};
+
 layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
 {
 	uint scatterX;
@@ -119,14 +124,14 @@ void main()
 	atomicAdd(mGrid[partialMorton(coords.x + 1, coords.y + 2)], tubo.mass * w[1][2]);
 	atomicAdd(mGrid[partialMorton(coords.x + 2, coords.y + 2)], tubo.mass * w[2][2]);
 
-    uint particleInBlock = atomicAdd(histogram[particleBlockIndex(blockCoords.x, blockCoords.y)], 1);
+    atomicAdd(histogram[particleBlockIndex(blockCoords.x, blockCoords.y)], 1);
 
     // scatter to binsin at the end of all block bins and let the regular scatter kernel handle integration for next iteration
     bins[bIndex].F[pIndex] = mat2(1.0);
     bins[bIndex].position[pIndex] = cellPosition;
     bins[bIndex].mass[pIndex] = tubo.mass;
     bins[bIndex].hardening[pIndex] = 0; // make tool parameter probs
-    bins[bIndex].particleInBlock[pIndex] = particleInBlock;
+	bins[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(coords.x - 1u, coords.y - 1u)], 1);
     bins[bIndex].materialId[pIndex] = tubo.materialId;
 
     if (pIndex == 0)

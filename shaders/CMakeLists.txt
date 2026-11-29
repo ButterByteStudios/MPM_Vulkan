@@ -23,6 +23,7 @@ foreach(shader ${SHADERS})
         COMMAND ${GLSLC} 
             ${shader}
             -I ${SHADER_INCLUDE_DIR}
+            --target-env=vulkan1.1
             -o ${output}
         DEPENDS ${shader} ${GLSL_INCLUDES}
         COMMENT "Compiling shader ${FILENAME}"

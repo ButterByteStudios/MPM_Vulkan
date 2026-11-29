@@ -18,14 +18,9 @@ layout(set = 0, std430, binding = BIND_M) buffer GridMassSSBOIn
 	float mGrid[];
 };
 
-layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOInOut
+layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOIn
 {
 	uint gridBlockFlag[];
-};
-
-layout(set = 0, std430, binding = BIND_PBF) buffer ParticleBlockFlagSSBOInOut
-{
-	uint particleBlockFlag[];
 };
 
 layout(local_size_x = 16, local_size_y = 1, local_size_z = 1) in;
@@ -57,7 +52,6 @@ void main()
 
 	// Reset mass for next steps scatter
 	mGrid[cellIndex] = 0;
-	vClearGrid[cellIndex] = vec2(0); // vClear isnt getting fully cleared
 
 	// 3 outer node halos are boundaries so particles stay in particle block territory
 	bool left = x <= 4;

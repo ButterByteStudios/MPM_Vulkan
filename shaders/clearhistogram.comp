@@ -18,17 +18,35 @@ layout(set = 0, std430, binding = BIND_PBF) writeonly buffer ParticleBlockFlagSS
 	uint particleBlockFlag[];
 };
 
-layout(set = 0, local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
+{
+	uint cellHistogram[];
+};
+
+layout(set = 0, std430, binding = BIND_VR) writeonly buffer GridVelocitySSBOClear
+{
+	vec2 vClearGrid[];
+};
+
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-	uint id = gl_GlobalInvocationID.x;
+	uint cell = gl_GlobalInvocationID.x;
+	uint block = gl_GlobalInvocationID.x >> 4;
+	uint cellInBlock = cell & 15u;
 
-	if (id < pubo.particleBlocks)
-		particleBlockFlag[id] = 0;
-		histogram[id] = 0;
+	cellHistogram[cell] = 0;
+	vClearGrid[cell] = vec2(0.0);
+
+	if (cellInBlock > 0)
+		return;
+	
+	if (block < pubo.particleBlocks)
+		particleBlockFlag[block] = 0;
+		histogram[block] = 0;
 
 
-	if (id < pubo.gridBlocks)
-		gridBlockFlag[id] = 0;
+	if (block < pubo.gridBlocks)
+		gridBlockFlag[block] = 0;
 }

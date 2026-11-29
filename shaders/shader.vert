@@ -11,7 +11,7 @@ struct Bin
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] mass;
 	float[BIN_SIZE] hardening;
-	uint[BIN_SIZE] particleInBlock;
+	uint[BIN_SIZE] particleInCell;
 	uint[BIN_SIZE] materialId;
 	uint particleCount;
 };

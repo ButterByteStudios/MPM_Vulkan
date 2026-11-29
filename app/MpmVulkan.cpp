@@ -253,6 +253,7 @@ private:
 
 	VkPipeline g2p2gComputePipeline;
 	VkPipeline processhistogramComputePipeline;
+	VkPipeline cellsumComputePipeline;
 	VkPipeline localsumComputePipeline;
 	VkPipeline partialglobalsumComputePipeline;
 	VkPipeline globalsumComputePipeline;
@@ -308,8 +309,7 @@ private:
 	val::AllocatedBuffer materialStagingBuffer;
 	val::AllocatedBuffer gridBlockFlagBuffer;
 	val::AllocatedBuffer particleBlockFlagBuffer; 
-	val::AllocatedBuffer gridIndexHashmapBuffer;
-	val::AllocatedBuffer particleIndexHashmapBuffer;
+	val::AllocatedBuffer cellHistogramBuffer;
 
 	val::AllocatedBuffer indirectDispatchBuffer;
 
@@ -319,6 +319,7 @@ private:
 
 	uint32_t dimensions = 1 << 7;
 	uint32_t nodeCount = dimensions * dimensions;
+	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
 	uint32_t gridBlockCount = gridBlockDimensions * gridBlockDimensions;
 	uint32_t paddedGridBlockDimensions = glm::exp2(glm::ceil(glm::log2(static_cast<float>(gridBlockDimensions))));
@@ -349,7 +350,7 @@ private:
 	glm::vec2 accel = glm::vec2(0);
 
 	// Add tool demo
-	bool addParticles = true;
+	bool addParticles = false;
 	uint32_t particleCount = 0;
 	uint32_t addParticleDensity = 1;
 	uint32_t addedParticleCount = 0;
@@ -1434,10 +1435,10 @@ private:
 	{
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> substepSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12.0f / 12.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 11.0f / 11.0f }
 		};
 
-		substepComputeDescriptorAllocator.initPool(device, 2 * 12, substepSizes);
+		substepComputeDescriptorAllocator.initPool(device, 2 * 11, substepSizes);
 
 		dsl::DescriptorLayoutBuilder substepBuilder{};
 		substepBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // VR
@@ -1450,8 +1451,7 @@ private:
 		substepBuilder.addBinding(7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MAT
 		substepBuilder.addBinding(8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBF
 		substepBuilder.addBinding(9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // PBF
-		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GHM
-		substepBuilder.addBinding(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // PHM
+		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CH
 
 		substepBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, substepComputeDescriptorSetLayout);
 
@@ -1463,7 +1463,7 @@ private:
 		for (size_t i = 0; i < 2; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 12> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 11> descriptorWrites{};
 
 			VkDescriptorBufferInfo vBufferReadInfo{};
 			vBufferReadInfo.buffer = vBuffers[(i + 2 - 1) % 2].buffer;
@@ -1605,10 +1605,10 @@ private:
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &particleBlockFlagBufferInfo;
 
-			VkDescriptorBufferInfo gridIndexHashmapBufferInfo{};
-			gridIndexHashmapBufferInfo.buffer = gridIndexHashmapBuffer.buffer;
-			gridIndexHashmapBufferInfo.offset = 0;
-			gridIndexHashmapBufferInfo.range = sizeof(uint32_t) * gridBlockCount;
+			VkDescriptorBufferInfo cellHistogramBufferInfo{};
+			cellHistogramBufferInfo.buffer = cellHistogramBuffer.buffer;
+			cellHistogramBufferInfo.offset = 0;
+			cellHistogramBufferInfo.range = sizeof(uint32_t) * nodeCount;
 
 			binding = 10;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1617,21 +1617,7 @@ private:
 			descriptorWrites[binding].dstArrayElement = 0;
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &gridIndexHashmapBufferInfo;
-
-			VkDescriptorBufferInfo particleIndexHashmapBufferInfo{};
-			particleIndexHashmapBufferInfo.buffer = particleIndexHashmapBuffer.buffer;
-			particleIndexHashmapBufferInfo.offset = 0;
-			particleIndexHashmapBufferInfo.range = sizeof(uint32_t) * particleBlockCount;
-
-			binding = 11;
-			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
-			descriptorWrites[binding].dstBinding = binding;
-			descriptorWrites[binding].dstArrayElement = 0;
-			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &particleIndexHashmapBufferInfo;
+			descriptorWrites[binding].pBufferInfo = &cellHistogramBufferInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -1695,6 +1681,7 @@ private:
 	{
 		auto g2p2gCode = readFile("../shaders/g2p2g.comp.spv");
 		auto processhistogramCode = readFile("../shaders/processhistogram.comp.spv");
+		auto cellsumCode = readFile("../shaders/cellsum.comp.spv");
 		auto localsumCode = readFile("../shaders/localsum.comp.spv");
 		auto partialglobalsumCode = readFile("../shaders/partialglobalsum.comp.spv");
 		auto globalsumCode = readFile("../shaders/globalsum.comp.spv");
@@ -1709,6 +1696,7 @@ private:
 		{
 			createShaderModule(g2p2gCode),
 			createShaderModule(processhistogramCode),
+			createShaderModule(cellsumCode),
 			createShaderModule(localsumCode),
 			createShaderModule(partialglobalsumCode),
 			createShaderModule(globalsumCode),
@@ -1770,15 +1758,16 @@ private:
 
 		g2p2gComputePipeline = pipelines[0];
 		processhistogramComputePipeline = pipelines[1];
-		localsumComputePipeline = pipelines[2];
-		partialglobalsumComputePipeline = pipelines[3];
-		globalsumComputePipeline = pipelines[4];
-		scatterComputePipeline = pipelines[5];
-		totalextractionComputePipeline = pipelines[6];
-		createhashmapComputePipeline = pipelines[7];
-		clearhistogramComputePipeline = pipelines[8];
-		gridComputePipeline = pipelines[9];
-		registerparticlesComputePipeline = pipelines[10];
+		cellsumComputePipeline = pipelines[2];
+		localsumComputePipeline = pipelines[3];
+		partialglobalsumComputePipeline = pipelines[4];
+		globalsumComputePipeline = pipelines[5];
+		scatterComputePipeline = pipelines[6];
+		totalextractionComputePipeline = pipelines[7];
+		createhashmapComputePipeline = pipelines[8];
+		clearhistogramComputePipeline = pipelines[9];
+		gridComputePipeline = pipelines[10];
+		registerparticlesComputePipeline = pipelines[11];
 
 		for (VkShaderModule& module : shaderModules)
 		{
@@ -2007,6 +1996,9 @@ private:
 				);
 			}
 
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, cellsumComputePipeline);
+			vkCmdDispatch(commandBuffer, ceilIntDivision(nodeCount, BIN_SIZE), 1, 1);
+
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, processhistogramComputePipeline);
 			vkCmdDispatch(commandBuffer, ceilIntDivision(paddedParticleBlockDimensions, BLOCK_KERNEL_SIZE), ceilIntDivision(paddedParticleBlockDimensions, BLOCK_KERNEL_SIZE), 1);
 
@@ -2107,7 +2099,7 @@ private:
 			);
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, clearhistogramComputePipeline);
-			vkCmdDispatch(commandBuffer, ceilIntDivision(paddedGridBlockCount, SUM_KERNEL_SIZE), 1, 1);
+			vkCmdDispatch(commandBuffer, ceilIntDivision(nodeCount, SUM_KERNEL_SIZE), 1, 1);
 
 			vkCmdPipelineBarrier(commandBuffer,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
@@ -2492,38 +2484,20 @@ private:
 		stagingBuffer.dispose();
 		//
 
-		// Grid block index hashmap
-		std::vector<uint32_t> zeroGridHash(gridBlockCount);
-		bufferSize = sizeof(uint32_t) * gridBlockCount;
-
-		stagingBuffer = createStagingBuffer(bufferSize);
-		memcpy(stagingBuffer.mapped, zeroGridHash.data(), (size_t)bufferSize);
-
-		gridIndexHashmapBuffer = bufferAllocator.create({
-			bufferSize,
-			val::BufferUsage::Storage,
-			val::BufferLifetime::Static
-			});
-
-		copyBuffer(stagingBuffer.buffer, gridIndexHashmapBuffer.buffer, bufferSize);
-
-		stagingBuffer.dispose();
-		//
-
 		// Particle block index hashmap
-		std::vector<uint32_t> zeroParticleHash(particleBlockCount);
-		bufferSize = sizeof(uint32_t) * particleBlockCount;
+		std::vector<uint32_t> gh(nodeCount);
+		bufferSize = sizeof(uint32_t) * nodeCount;
 
 		stagingBuffer = createStagingBuffer(bufferSize);
-		memcpy(stagingBuffer.mapped, zeroParticleHash.data(), (size_t)bufferSize);
+		memcpy(stagingBuffer.mapped, gh.data(), (size_t)bufferSize);
 
-		particleIndexHashmapBuffer = bufferAllocator.create({
+		cellHistogramBuffer = bufferAllocator.create({
 			bufferSize,
 			val::BufferUsage::Storage,
 			val::BufferLifetime::Static
 			});
 
-		copyBuffer(stagingBuffer.buffer, particleIndexHashmapBuffer.buffer, bufferSize);
+		copyBuffer(stagingBuffer.buffer, cellHistogramBuffer.buffer, bufferSize);
 
 		stagingBuffer.dispose();
 		//
@@ -2926,6 +2900,7 @@ private:
 
 		vkDestroyPipeline(device, g2p2gComputePipeline, nullptr);
 		vkDestroyPipeline(device, processhistogramComputePipeline, nullptr);
+		vkDestroyPipeline(device, cellsumComputePipeline, nullptr);
 		vkDestroyPipeline(device, localsumComputePipeline, nullptr);
 		vkDestroyPipeline(device, partialglobalsumComputePipeline, nullptr);
 		vkDestroyPipeline(device, globalsumComputePipeline, nullptr);
@@ -2976,9 +2951,7 @@ private:
 		materialStagingBuffer.dispose();
 		gridBlockFlagBuffer.dispose();
 		particleBlockFlagBuffer.dispose();
-		gridIndexHashmapBuffer.dispose();
-		particleIndexHashmapBuffer.dispose();
-
+		cellHistogramBuffer.dispose();
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{

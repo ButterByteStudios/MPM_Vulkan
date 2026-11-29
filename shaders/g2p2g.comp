@@ -50,6 +50,11 @@ layout(set = 0, std430, binding = BIND_PBF) writeonly buffer ParticleBlockFlagSS
 	uint particleBlockFlag[];
 };
 
+layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
+{
+	uint cellHistogram[];
+};
+
 layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
 {
 	Bin bins[];
@@ -326,9 +331,13 @@ void main()
 			atomicAdd(shMGrid[i12], vm12.z);
 			atomicAdd(shMGrid[i22], vm22.z);
 
-			uvec2 blockCoords = (coords - 1u) >> LOG2_G;
-			uint particleInBlock = atomicAdd(histogram[particleBlockIndex(blockCoords.x, blockCoords.y)], 1);
-			bins[binIndex].particleInBlock[pIndex] = particleInBlock;
+			uvec2 cellCoords = coords - 1u;
+			// Can be extracted from the cellsum kernel
+			atomicAdd(histogram[particleBlockIndex(cellCoords.x >> LOG2_G, cellCoords.y >> LOG2_G)], 1);
+
+			// Relative to particle blocks, not gridblocks
+			// Its saying, particle at index partialMorton(x, y) is centered around cell (x + 2, y + 2)
+			bins[binIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
 		}
 	}
 
@@ -338,7 +347,7 @@ void main()
 	atomicAdd(vWGrid[gridSubblockCellIndex].y, shVWGrid[localSubblockIndex].y);
 	atomicAdd(mGrid[gridSubblockCellIndex], shMGrid[localSubblockIndex]);
 
-	// Toggle flags
+	// Toggle flags (should be done per particle)
 	if (pIndex == 0)
 	{
 		particleBlockFlag[particleBlock] = 1; // Only one workgroup gets dispatched per block, so can be not atomic
@@ -346,7 +355,7 @@ void main()
 
 	if (localIndex == 0)
 	{
-		// Grid blocks can overlap. The bottom left of the 4 used subblocks is the index of gridblockcoords
+		// Grid blocks can overlap, so its atomic for safety
 		atomicOr(gridBlockFlag[gridSubblockCellIndex >> 4], 1u);
 	}
 }
