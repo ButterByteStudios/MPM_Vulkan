@@ -9,6 +9,7 @@
 #define BIND_GBF (8)
 #define BIND_PBF (9)
 #define BIND_CH (10)
+#define BIND_GBO (11)
 
 
 #define BIND_PUBO (0)

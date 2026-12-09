@@ -18,9 +18,9 @@ layout(set = 0, std430, binding = BIND_M) buffer GridMassSSBOIn
 	float mGrid[];
 };
 
-layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOIn
+layout(set = 0, std430, binding = BIND_GBO) buffer GridBlockOffsetSSBOIn
 {
-	uint gridBlockFlag[];
+	uint gridBlockOffset[];
 };
 
 layout(local_size_x = 16, local_size_y = 1, local_size_z = 1) in;
@@ -31,15 +31,13 @@ shared uint originY;
 void main()
 {
     uint activeBlock = gl_WorkGroupID.x;
-	uint blockMorton = gridBlockFlag[activeBlock];
+	uint blockMorton = gridBlockOffset[activeBlock];
 	uint cellIndex = (blockMorton << 4) + gl_LocalInvocationID.x;
 
 	if (gl_LocalInvocationID.x == 0)
 	{
-		originX = compact1by1(blockMorton << 4);
-		originY = compact1by1(blockMorton << 3);
-
-		gridBlockFlag[activeBlock] = originX;
+		originX = compact1by1(blockMorton) << 2;
+		originY = compact1by1(blockMorton >> 1) << 2;
 	}
 
 	barrier();

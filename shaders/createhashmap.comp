@@ -13,6 +13,11 @@ layout(set = 0, std430, binding = BIND_PBF) buffer ParticleBlockFlagSSBOInOut
 	uint particleBlockFlag[];
 };
 
+layout(set = 0, std430, binding = BIND_GBO) buffer GridBlockOffsetSSBOIn
+{
+	uint gridBlockOffset[];
+};
+
 layout(set = 0, std430, binding = BIND_SID) readonly buffer ScatterIndirectOut
 {
 	uint scatterX;
@@ -43,15 +48,16 @@ void main()
     // id is the partial morton shifted to the right by 4
 
     // We can store the hashmap in the flags buffer. Check if logic works out (if we set the correct hash index to the correct hash value based on the check and if we do the correct edge case checking)
+	// Potentially a race condition. Create separate offsets and flag buffer
     if (id < pubo.gridBlocks - 1 && gridBlockFlag[id] != gridBlockFlag[id + 1])
-        gridBlockFlag[gridBlockFlag[id]] = id;  
+        gridBlockOffset[gridBlockFlag[id]] = id;  
 
     if (id < pubo.particleBlocks - 1 && particleBlockFlag[id] != particleBlockFlag[id + 1])
         particleBlockFlag[particleBlockFlag[id]] = id;
 
     // Handle information loss of the last item in the flags after the exclusive prefix sum
     if (id == pubo.gridBlocks - 1 && gridX == 1)
-        gridBlockFlag[gridBlockFlag[id]] = id; 
+        gridBlockOffset[gridBlockFlag[id]] = id; 
     
     if (id == pubo.particleBlocks - 1 && particleX == 1)
         particleBlockFlag[particleBlockFlag[id]] = id;

@@ -309,6 +309,7 @@ private:
 	val::AllocatedBuffer materialStagingBuffer;
 	val::AllocatedBuffer gridBlockFlagBuffer;
 	val::AllocatedBuffer particleBlockFlagBuffer; 
+	val::AllocatedBuffer gridBlockOffsetBuffer;
 	val::AllocatedBuffer cellHistogramBuffer;
 
 	val::AllocatedBuffer indirectDispatchBuffer;
@@ -344,7 +345,7 @@ private:
 
 	float dx = 2.0f / dimensions;
 	float dt = 0.00001f;
-	uint32_t substeps = 30;
+	uint32_t substeps = 15;
 	glm::vec2 cameraPos = glm::vec2(0.0);
 	float zoom = 1;
 	glm::vec2 accel = glm::vec2(0);
@@ -846,13 +847,13 @@ private:
 		memcpy(cameraBuffers[currentImage].mapped, &cUBO, sizeof(cUBO));
 
 		ToolUBO tUBO{};
-		tUBO.toolSize = 2.0f;
+		tUBO.toolSize = 10.0f;
 
 		glm::vec2 pos = glm::clamp(cellspaceMousePos, 4.0f + tUBO.toolSize, static_cast<float>(dimensions) - 4.0f - tUBO.toolSize);
 		glm::vec2 previousPos = glm::clamp(lastCellspaceMousePos, 4.0f + tUBO.toolSize, static_cast<float>(dimensions) - 4.0f - tUBO.toolSize);
 
-		if (pos != cellspaceMousePos || previousPos != lastCellspaceMousePos)
-			addParticles = false;
+		//if (pos != cellspaceMousePos || previousPos != lastCellspaceMousePos)
+		//	addParticles = false;
 
 		float distance = glm::length(pos - previousPos);
 
@@ -1435,10 +1436,10 @@ private:
 	{
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> substepSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 11.0f / 11.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12.0f / 12.0f }
 		};
 
-		substepComputeDescriptorAllocator.initPool(device, 2 * 11, substepSizes);
+		substepComputeDescriptorAllocator.initPool(device, 2 * 12, substepSizes);
 
 		dsl::DescriptorLayoutBuilder substepBuilder{};
 		substepBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // VR
@@ -1452,6 +1453,7 @@ private:
 		substepBuilder.addBinding(8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBF
 		substepBuilder.addBinding(9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // PBF
 		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CH
+		substepBuilder.addBinding(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBO
 
 		substepBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, substepComputeDescriptorSetLayout);
 
@@ -1463,7 +1465,7 @@ private:
 		for (size_t i = 0; i < 2; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 11> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 12> descriptorWrites{};
 
 			VkDescriptorBufferInfo vBufferReadInfo{};
 			vBufferReadInfo.buffer = vBuffers[(i + 2 - 1) % 2].buffer;
@@ -1618,6 +1620,20 @@ private:
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &cellHistogramBufferInfo;
+
+			VkDescriptorBufferInfo gridBlockOffsetBufferInfo{};
+			gridBlockOffsetBufferInfo.buffer = gridBlockOffsetBuffer.buffer;
+			gridBlockOffsetBufferInfo.offset = 0;
+			gridBlockOffsetBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
+
+			binding = 11;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &gridBlockOffsetBufferInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -1972,9 +1988,9 @@ private:
 
 			vkCmdPipelineBarrier(commandBuffer,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
 				0,
-				1, &computeToComputeBarrier,
+				1, &computeToIndirectBarrier,
 				0, nullptr,
 				0, nullptr
 			);
@@ -2067,9 +2083,9 @@ private:
 
 			vkCmdPipelineBarrier(commandBuffer,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
 				0,
-				1, &computeToComputeBarrier,
+				1, &computeToIndirectBarrier,
 				0, nullptr,
 				0, nullptr
 			);
@@ -2498,6 +2514,24 @@ private:
 			});
 
 		copyBuffer(stagingBuffer.buffer, cellHistogramBuffer.buffer, bufferSize);
+
+		stagingBuffer.dispose();
+		//
+
+		// Grid block flags
+		std::vector<uint32_t> gOffsets(paddedGridBlockCount);
+		bufferSize = sizeof(uint32_t) * paddedGridBlockCount;
+
+		stagingBuffer = createStagingBuffer(bufferSize);
+		memcpy(stagingBuffer.mapped, gFlags.data(), (size_t)bufferSize);
+
+		gridBlockOffsetBuffer = bufferAllocator.create({
+			bufferSize,
+			val::BufferUsage::Storage,
+			val::BufferLifetime::Static
+			});
+
+		copyBuffer(stagingBuffer.buffer, gridBlockOffsetBuffer.buffer, bufferSize);
 
 		stagingBuffer.dispose();
 		//
@@ -2952,6 +2986,7 @@ private:
 		gridBlockFlagBuffer.dispose();
 		particleBlockFlagBuffer.dispose();
 		cellHistogramBuffer.dispose();
+		gridBlockOffsetBuffer.dispose();
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{

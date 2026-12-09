@@ -103,7 +103,6 @@ void main()
     
     uvec2 coords = uvec2(cellPosition - 0.5);
     uvec2 blockCoords = (coords - 1u) >> LOG2_G; // Divide by 4
-    uint block = gridBlockIndex(blockCoords.x, blockCoords.y);
 
     vec2 d = coords - cellPosition;
 

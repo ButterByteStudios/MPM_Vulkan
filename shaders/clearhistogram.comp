@@ -46,7 +46,6 @@ void main()
 		particleBlockFlag[block] = 0;
 		histogram[block] = 0;
 
-
 	if (block < pubo.gridBlocks)
 		gridBlockFlag[block] = 0;
 }
