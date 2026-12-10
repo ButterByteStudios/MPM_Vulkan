@@ -30,14 +30,14 @@ layout(set = 0, std430, binding = BIND_MAT) buffer MaterialsSSBOIn
 	Material mats[];
 };
 
-layout(set = 0, std430, binding = BIND_GBF) writeonly buffer GridBlockFlagSSBOOut
+layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOOut
 {
 	uint gridBlockFlag[];
 };
 
-layout(set = 0, std430, binding = BIND_PBF) writeonly buffer ParticleBlockFlagSSBOOut
+layout(set = 0, std430, binding = BIND_PBO) buffer ParticleBlockOffsetSSBOInOut
 {
-	uint particleBlockFlag[];
+	uint particleBlockOffset[];
 };
 
 layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
@@ -48,6 +48,33 @@ layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
 {
 	Bin bins[];
+};
+
+layout(set = 0, std430, binding = BIND_GBO) buffer GridBlockOffsetSSBOInOut
+{
+	uint gridBlockOffset[];
+};
+
+layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
+{
+	uint scatterX;
+	uint scatterY;
+	uint scatterZ;
+
+	uint vertexCount;
+	uint instanceCount;
+	uint firstVertex;
+	uint firstInstance;
+
+	uint particleX;
+	uint particleY;
+	uint particleZ;
+
+	uint gridX;
+	uint gridY;
+	uint gridZ;
+	
+    uint totalBins;
 };
 
 #define G2 (G * G)
@@ -210,8 +237,6 @@ void main()
 					bins[binIndex].hardening[pIndex] = alpha;
 					break;
 				case NADP:
-// h_0 > h_3 >= 0
-// h_1, h_2 >= 0
 					alpha = bins[binIndex].hardening[pIndex];
 					druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
 					bins[binIndex].hardening[pIndex] = alpha;
@@ -319,24 +344,22 @@ void main()
 			//atomicAdd(shMGrid[i22], vm22.z);
 
 			uvec2 cellCoords = coords - 1u;
+			uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);
 			// Can be extracted from the cellsum kernel
-			atomicAdd(histogram[particleBlockIndex(cellCoords.x >> LOG2_G, cellCoords.y >> LOG2_G)], 1);
+			if (atomicAdd(histogram[particleBlockIndex(cellCoords.x >> LOG2_G, cellCoords.y >> LOG2_G)], 1) == 0)
+				particleBlockOffset[atomicAdd(particleX, 1u)] = cellIndex >> 4;
 
 			// Relative to particle blocks, not gridblocks
 			// Its saying, particle at index partialMorton(x, y) is centered around cell (x + 2, y + 2)
-			bins[binIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
+			bins[binIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[cellIndex], 1);
 		}
-	}
-
-	// Toggle flags (should be done per particle)
-	if (pIndex == 0)
-	{
-		particleBlockFlag[particleBlock] = 1; // Only one workgroup gets dispatched per block, so can be not atomic
 	}
 
 	if (localIndex == 0)
 	{
 		// Grid blocks can overlap, so its atomic for safety
-		atomicOr(gridBlockFlag[gridSubblockCellIndex >> 4], 1u);
+		uint gridBlock = gridSubblockCellIndex >> 4;
+		if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
+			gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
 	}
 }

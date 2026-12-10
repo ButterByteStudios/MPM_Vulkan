@@ -5,7 +5,7 @@
 #define BIND_SID (4)
 #define BIND_MAT (5)
 #define BIND_GBF (6)
-#define BIND_PBF (7)
+#define BIND_PBO (7)
 #define BIND_CH (8)
 #define BIND_GBO (9)
 #define BIND_CO (10)

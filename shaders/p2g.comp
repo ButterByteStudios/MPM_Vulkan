@@ -19,7 +19,6 @@ layout(set = 0, std430, binding = BIND_CH) readonly buffer CellHistogramSSBOIn
 	uint cellHistogram[];
 };
 
-
 layout(set = 0, std430, binding = BIND_BO) readonly buffer BlockBinOffsetsSSBOIn
 {
     uint binOffsets[];
@@ -53,7 +52,7 @@ float qw2(float x)
 }
 
 // Eacg workgroup processes 4 cells (a block row of consecutive indices). 4 get dispatched per block and each cell gets 16 threads (64 / 4)
-layout(local_size_x = BIN_SIZE * 2, local_size_y = 1, local_size_z = 1) in;
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 
 shared vec2 rowMomentum[G * G];
 shared float rowMass[G * G];
@@ -75,12 +74,12 @@ void main()
 
     uint particleInstance = gl_LocalInvocationID.x & 7u;
 
-    if (particleInstance == 0)
+    if (particleInstance == 7u)
     {
         rowMomentum[cellInstance] = vec2(0.0);
         rowMass[cellInstance] = 0;
     }
-    
+
     barrier();
 
     for (int x = -1; x <= 1; x++)
@@ -179,7 +178,7 @@ void main()
         }
     }
 
-    if (particleInstance == 0)
+    if (particleInstance == 7u)
     {
         uint cell = block + cellInBlock;
 
@@ -223,7 +222,7 @@ void main()
             acceleration.y = max(0, acceleration.y);
         }
 
-        float cflSpeed = 0.1 * pubo.invDt;
+        float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
 
 	    // Convert momentum to velocity
 	    vGrid[cell] = clamp((v / m) + acceleration, -cflSpeed, cflSpeed);

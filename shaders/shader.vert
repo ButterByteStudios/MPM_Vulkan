@@ -103,6 +103,7 @@ void main()
 	int bin = particle >> LOG2_BIN_SIZE;
 	uint particleInBin = particle & BIN_MASK;
 	uint particleCount = binsIn[bin].particleCount;
+	float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
 
 	if (particleInBin >= particleCount)
 	{

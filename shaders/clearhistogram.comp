@@ -13,11 +13,6 @@ layout(set = 0, std430, binding = BIND_GBF) writeonly buffer GridBlockFlagSSBOOu
 	uint gridBlockFlag[];
 };
 
-layout(set = 0, std430, binding = BIND_PBF) writeonly buffer ParticleBlockFlagSSBOOut
-{
-	uint particleBlockFlag[];
-};
-
 layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 {
 	uint cellHistogram[];
@@ -37,9 +32,12 @@ void main()
 		return;
 	
 	if (block < pubo.particleBlocks)
-		particleBlockFlag[block] = 0;
+	{
 		histogram[block] = 0;
+	}
 
 	if (block < pubo.gridBlocks)
+	{
 		gridBlockFlag[block] = 0;
+	}
 }

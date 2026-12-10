@@ -31,15 +31,21 @@ layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOInOut
 	uint gridBlockFlag[];
 };
 
-layout(set = 0, std430, binding = BIND_PBF) buffer ParticleBlockFlagSSBOInOut
-{
-	uint particleBlockFlag[];
-};
-
 layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 {
 	uint cellHistogram[];
 };
+
+layout(set = 0, std430, binding = BIND_GBO) buffer GridBlockOffsetSSBOOut
+{
+	uint gridBlockOffset[];
+};
+
+layout(set = 0, std430, binding = BIND_PBO) buffer ParticleBlockOffsetSSBOOut
+{
+	uint particleBlockOffset[];
+};
+
 
 layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
 {
@@ -99,8 +105,6 @@ void main()
     uvec2 coords = uvec2(cellPosition - 0.5);
     uvec2 blockCoords = (coords - 1u) >> LOG2_G; // Divide by 4
 
-    atomicAdd(histogram[particleBlockIndex(blockCoords.x, blockCoords.y)], 1);
-
     // scatter to binsin at the end of all block bins and let the regular scatter kernel handle integration for next iteration
     bins[bIndex].F[pIndex] = mat2(1.0);
 	bins[bIndex].affine[pIndex] = mat2(0.0);
@@ -116,12 +120,24 @@ void main()
         bins[bIndex].particleCount = particleCount;
     }
 
-	atomicOr(particleBlockFlag[particleBlockIndex(blockCoords.x, blockCoords.y)], 1u);
+    uint gridBlock = gridBlockIndex(blockCoords.x,blockCoords.y);
+
+	if (atomicAdd(histogram[particleBlockIndex(blockCoords.x, blockCoords.y)], 1) == 0)
+        particleBlockOffset[atomicAdd(particleX, 1u)] = gridBlock;
 
 	// Grid blocks can overlap. The bottom left of the 4 used subblocks is the index of gridblockcoords
-	atomicOr(gridBlockFlag[gridBlockIndex(blockCoords.x,blockCoords.y)], 1u);
-	atomicOr(gridBlockFlag[gridBlockIndex(blockCoords.x + 1, blockCoords.y)], 1u);
-	atomicOr(gridBlockFlag[gridBlockIndex(blockCoords.x, blockCoords.y + 1)], 1u);
-	atomicOr(gridBlockFlag[gridBlockIndex(blockCoords.x + 1, blockCoords.y + 1)], 1u);
-	
+	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
+        gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
+    
+    gridBlock = gridBlockIndex(blockCoords.x + 1, blockCoords.y);
+	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
+        gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
+
+    gridBlock = gridBlockIndex(blockCoords.x, blockCoords.y + 1);
+	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
+        gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
+
+    gridBlock = gridBlockIndex(blockCoords.x + 1, blockCoords.y + 1);
+	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
+        gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
 }
