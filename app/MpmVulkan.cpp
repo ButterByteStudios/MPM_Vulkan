@@ -320,7 +320,7 @@ private:
 	std::vector<val::AllocatedBuffer> cameraBuffers;
 	std::vector<val::AllocatedBuffer> toolBuffers;
 
-	uint32_t dimensions = 1 << 7;
+	uint32_t dimensions = 1 << 9;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -345,7 +345,7 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 2.0f / dimensions;
+	float dx = 8.0f / dimensions;
 	float dt = 0.00001f;
 	uint32_t substeps = 15;
 	glm::vec2 cameraPos = glm::vec2(0.0);
@@ -1970,6 +1970,7 @@ private:
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 0, 1, &substepDescriptorSets[currentCompute], 0, nullptr);
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 2, 1, &binDescriptorSets[currentBin], 0, nullptr);
 
+			// Dispatch indirectly using particle block mapping buffer and total blocks used
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, g2pComputePipeline);
 			vkCmdDispatch(commandBuffer, particleBlockDimensions, particleBlockDimensions, 1);
 
@@ -1998,9 +1999,6 @@ private:
 					0, nullptr
 				);
 			}
-
-			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, cellsumComputePipeline);
-			vkCmdDispatch(commandBuffer, ceilIntDivision(nodeCount, BIN_SIZE), 1, 1);
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, processhistogramComputePipeline);
 			vkCmdDispatch(commandBuffer, ceilIntDivision(paddedParticleBlockDimensions, BLOCK_KERNEL_SIZE), ceilIntDivision(paddedParticleBlockDimensions, BLOCK_KERNEL_SIZE), 1);
@@ -2044,13 +2042,25 @@ private:
 
 			vkCmdPipelineBarrier(commandBuffer,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				0,
+				1, &computeToComputeBarrier,
+				0, nullptr,
+				0, nullptr
+			);
+			
+			// Reorder and use active particle blocks to perform the sum only on active blocks (scales with particle occupation)
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, cellsumComputePipeline);
+			vkCmdDispatch(commandBuffer, ceilIntDivision(nodeCount, BIN_SIZE), 1, 1);
+
+			vkCmdPipelineBarrier(commandBuffer,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
 				0,
 				1, &computeToIndirectBarrier,
 				0, nullptr,
 				0, nullptr
 			);
-			//
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, scatterComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
@@ -2064,7 +2074,7 @@ private:
 				0, nullptr
 			);
 
-			// Run before totalextraction because the indirect buffer preserved values can be used for the last hashmap index
+			// Run before totalextraction because the indirect buffer preserved values can be used for the last hashmap index (scales with particle occupation)
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, createhashmapComputePipeline);
 			vkCmdDispatch(commandBuffer, ceilIntDivision(gridBlockCount, SUM_KERNEL_SIZE), 1, 1);
 
@@ -2101,6 +2111,7 @@ private:
 				0, nullptr
 			);
 
+			// We know which blocks are occupied, so just only clear those
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, clearhistogramComputePipeline);
 			vkCmdDispatch(commandBuffer, ceilIntDivision(nodeCount, SUM_KERNEL_SIZE), 1, 1);
 

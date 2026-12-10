@@ -56,5 +56,5 @@ void main()
 	vertexCount = newTotalBins * BIN_SIZE;
 
 	particleX += particleBlockFlag[pubo.particleBlocks - 1];
-	gridX = (gridX + gridBlockFlag[pubo.gridBlocks - 1]) * 4;
+	gridX = (gridX + gridBlockFlag[pubo.gridBlocks - 1]);
 }

@@ -53,17 +53,19 @@ float qw2(float x)
 }
 
 // Eacg workgroup processes 4 cells (a block row of consecutive indices). 4 get dispatched per block and each cell gets 16 threads (64 / 4)
-layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
+layout(local_size_x = BIN_SIZE * 2, local_size_y = 1, local_size_z = 1) in;
 
-shared vec2 rowMomentum[G];
-shared float rowMass[G];
+shared vec2 rowMomentum[G * G];
+shared float rowMass[G * G];
 
 void main()
 {
-    uint block = gridBlockOffset[gl_WorkGroupID.x >> 2] << 4;
+    uint block = gridBlockOffset[gl_WorkGroupID.x] << 4;
 
-    uint blockX = gl_LocalInvocationID.x >> 4;
-    uint blockY = gl_WorkGroupID.x & 0x03;
+    uint cellInstance = gl_LocalInvocationID.x >> 3;
+
+    uint blockX = cellInstance & 3u;
+    uint blockY = cellInstance >> 2;
     uint cellInBlock = blockX + blockY * G;
 
     uint cellX = compact1by1(block) + blockX;
@@ -71,12 +73,12 @@ void main()
 
     uvec2 cellCoords = uvec2(cellX, cellY);
 
-    uint particleInstance = gl_LocalInvocationID.x & 15u;
+    uint particleInstance = gl_LocalInvocationID.x & 7u;
 
     if (particleInstance == 0)
     {
-        rowMomentum[blockX] = vec2(0.0);
-        rowMass[blockX] = 0;
+        rowMomentum[cellInstance] = vec2(0.0);
+        rowMass[cellInstance] = 0;
     }
     
     barrier();
@@ -101,7 +103,7 @@ void main()
             uint baseBin = binOffsets[particleBlockIndex(particleBlockCoords.x, particleBlockCoords.y)] + binOffset;
             uint particleCount = cellHistogram[cellIndex];
 
-            for (int i = 0; i < particleCount + 15u; i+=16)
+            for (int i = 0; i < particleCount + 7u; i+=8)
             {
                 uint totalParticleIndex = particleOffset + i + particleInstance;
                 uint pIndex = totalParticleIndex & BIN_MASK;
@@ -156,7 +158,7 @@ void main()
                 // ---4---4---4---4
                 // -------8-------8
                 // ---------------16
-                for (uint offset = 1; offset < 16; offset <<= 1)
+                for (uint offset = 1; offset < 8; offset <<= 1)
                 {
                     vec2 previousMomentum = subgroupShuffleUp(momentum, offset);
                     float previousMass = subgroupShuffleUp(mass, offset);
@@ -168,10 +170,10 @@ void main()
                     }
                 }
 
-                if (particleInstance == 16 - 1)
+                if (particleInstance == 7u)
                 {
-                    rowMomentum[blockX] += momentum;
-                    rowMass[blockX] += mass;
+                    rowMomentum[cellInstance] += momentum;
+                    rowMass[cellInstance] += mass;
                 }
             }
         }
@@ -181,8 +183,8 @@ void main()
     {
         uint cell = block + cellInBlock;
 
-        float m = rowMass[blockX];
-        vec2 v = rowMomentum[blockX];
+        float m = rowMass[cellInstance];
+        vec2 v = rowMomentum[cellInstance];
 
         bool left = cellX <= 4;
         bool right = cellX >= pubo.dimensions - 4;
