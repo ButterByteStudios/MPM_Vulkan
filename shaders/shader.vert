@@ -113,7 +113,6 @@ void main()
 	}
 	else
 	{
-		float cflSpeed = 0.1 * pubo.invDt;
 		gl_PointSize = 4.0;
 		// Map position from 0-dimensions to -0.5-0.5
 		vec2 pos = binsIn[bin].position[particleInBin] / pubo.dimensions - 0.5;
@@ -122,8 +121,8 @@ void main()
 		vec2 clipPos = scaled * 2.0;
 		gl_Position = vec4(clipPos.x * cam.invAspectRatio, -clipPos.y, 0.0, 1.0);
 
-		vec2 col = binsIn[bin].position[particleInBin] / pubo.dimensions;
+		vec2 col = binsIn[bin].momentum[particleInBin] / binsIn[bin].mass[particleInBin];
 
-		fragColor = OklabToRgb(vec3(1, col - 0.5));
+		fragColor = OklabToRgb(vec3(max(length(col / 40), 0.3), col / 100));
 	}
 }
