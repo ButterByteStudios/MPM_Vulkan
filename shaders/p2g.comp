@@ -1,0 +1,229 @@
+#version 450
+
+#extension GL_ARB_shading_language_include: enable
+#extension GL_KHR_shader_subgroup_shuffle_relative: enable
+#include "global.glsl"
+
+layout(set = 0, std430, binding = BIND_GBO) readonly buffer GridBlockOffsetSSBOIn
+{
+	uint gridBlockOffset[];
+};
+
+layout(set = 0, std430, binding = BIND_CO) readonly buffer CellOffsetSSBOIn
+{
+	uint cellOffset[];
+};
+
+layout(set = 0, std430, binding = BIND_CH) readonly buffer CellHistogramSSBOIn
+{
+	uint cellHistogram[];
+};
+
+
+layout(set = 0, std430, binding = BIND_BO) readonly buffer BlockBinOffsetsSSBOIn
+{
+    uint binOffsets[];
+};
+
+layout(set = 2, std430, binding = BIND_BW) readonly buffer BinSSBOIn
+{
+	Bin bins[];
+};
+
+layout(set = 0, std430, binding = BIND_V) writeonly buffer GridVelocitySSBOOut
+{
+	vec2 vGrid[];
+};
+
+float qw0(float x)
+{
+	float xp = 1.5 + x;
+	return 0.5 * xp * xp;
+}
+
+float qw1(float x)
+{
+    return fma(-x, x, 0.75);
+}
+
+float qw2(float x)
+{
+	float xp = x - 1.5;
+	return 0.5 * xp * xp;
+}
+
+// Eacg workgroup processes 4 cells (a block row of consecutive indices). 4 get dispatched per block and each cell gets 16 threads (64 / 4)
+layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
+
+shared vec2 rowMomentum[G];
+shared float rowMass[G];
+
+void main()
+{
+    uint block = gridBlockOffset[gl_WorkGroupID.x >> 2] << 4;
+
+    uint blockX = gl_LocalInvocationID.x >> 4;
+    uint blockY = gl_WorkGroupID.x & 0x03;
+    uint cellInBlock = blockX + blockY * G;
+
+    uint cellX = compact1by1(block) + blockX;
+    uint cellY = compact1by1(block >> 1) + blockY;
+
+    uvec2 cellCoords = uvec2(cellX, cellY);
+
+    uint particleInstance = gl_LocalInvocationID.x & 15u;
+
+    if (particleInstance == 0)
+    {
+        rowMomentum[blockX] = vec2(0.0);
+        rowMass[blockX] = 0;
+    }
+    
+    barrier();
+
+    for (int x = -1; x <= 1; x++)
+    {
+        for (int y = -1; y <= 1; y++)
+        {
+            uvec2 sampleCellCoords = cellCoords + ivec2(x, y);
+
+            if (sampleCellCoords.x < 2 || sampleCellCoords.x >= pubo.dimensions - 2 ||
+                sampleCellCoords.y < 2 || sampleCellCoords.y >= pubo.dimensions - 2)
+                continue;
+            
+            uvec2 particleBlockRelativeCoords = sampleCellCoords - 2u;
+            uint cellIndex = partialMorton(particleBlockRelativeCoords.x, particleBlockRelativeCoords.y);
+            uint offset = cellOffset[cellIndex];
+            uint binOffset = offset >> LOG2_BIN_SIZE;
+            uint particleOffset = offset & BIN_MASK;
+
+            uvec2 particleBlockCoords = particleBlockRelativeCoords >> LOG2_G;
+            uint baseBin = binOffsets[particleBlockIndex(particleBlockCoords.x, particleBlockCoords.y)] + binOffset;
+            uint particleCount = cellHistogram[cellIndex];
+
+            for (int i = 0; i < particleCount + 15u; i+=16)
+            {
+                uint totalParticleIndex = particleOffset + i + particleInstance;
+                uint pIndex = totalParticleIndex & BIN_MASK;
+
+                vec2 momentum = vec2(0.0);
+                float mass = 0.0;
+
+                if (totalParticleIndex < particleCount + particleOffset)
+                {   
+                    uint bin = baseBin + (totalParticleIndex >> LOG2_BIN_SIZE);
+
+                    vec2 d = cellCoords - bins[bin].position[pIndex];
+
+                    float uw;
+                    float vw;
+
+                    switch (x)
+                    {
+                        case -1:
+                            uw = qw2(d.x);
+                            break;
+                        case 0:
+                            uw = qw1(d.x);
+                            break;
+                        case 1:
+                            uw = qw0(d.x);
+                            break;
+                    }
+
+                    switch (y)
+                    {
+                        case -1:
+                            vw = qw2(d.y);
+                            break;
+                        case 0:
+                            vw = qw1(d.y);
+                            break;
+                        case 1:
+                            vw = qw0(d.y);
+                            break;
+                    }
+
+                    momentum = uw * vw *
+                        (bins[bin].affine[pIndex] * d * pubo.dx
+                        + bins[bin].momentum[pIndex]);
+
+                    mass = uw * vw * bins[bin].mass[pIndex];
+                }
+
+                // 1111111111111111
+                // -2-2-2-2-2-2-2-2
+                // ---4---4---4---4
+                // -------8-------8
+                // ---------------16
+                for (uint offset = 1; offset < 16; offset <<= 1)
+                {
+                    vec2 previousMomentum = subgroupShuffleUp(momentum, offset);
+                    float previousMass = subgroupShuffleUp(mass, offset);
+
+                    if (particleInstance >= offset)
+                    {
+                        momentum += previousMomentum;
+                        mass += previousMass;
+                    }
+                }
+
+                if (particleInstance == 16 - 1)
+                {
+                    rowMomentum[blockX] += momentum;
+                    rowMass[blockX] += mass;
+                }
+            }
+        }
+    }
+
+    if (particleInstance == 0)
+    {
+        uint cell = block + cellInBlock;
+
+        float m = rowMass[blockX];
+        vec2 v = rowMomentum[blockX];
+
+        bool left = cellX <= 4;
+        bool right = cellX >= pubo.dimensions - 4;
+        bool down = cellY <= 4;
+        bool up = cellY >= pubo.dimensions - 4;
+
+        vec2 acceleration = vec2(0, -9.81 * pubo.dt * pubo.invDx) + pubo.speed * pubo.dt;
+
+        if (m == 0)
+        {
+            vGrid[cell] = vec2(0);
+            return;
+        }
+
+        if (right)
+        {
+            v.x = min(0, v.x);
+            acceleration.x = min(0, acceleration.x);
+        }
+
+        if (left)
+        {
+            v.x = max(0, v.x);
+            acceleration.x = max(0, acceleration.x);
+        }
+
+        if (up)
+        {
+            v.y = min(0, v.y);
+            acceleration.y = min(0, acceleration.y);
+        }
+
+        if (down)
+        {
+            v.y = max(0, v.y);
+            acceleration.y = max(0, acceleration.y);
+        }
+
+        float cflSpeed = 0.1 * pubo.invDt;
+
+	    // Convert momentum to velocity
+	    vGrid[cell] = clamp((v / m) + acceleration, -cflSpeed, cflSpeed);
+    }
+}

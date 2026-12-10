@@ -23,11 +23,6 @@ layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 	uint cellHistogram[];
 };
 
-layout(set = 0, std430, binding = BIND_VR) writeonly buffer GridVelocitySSBOClear
-{
-	vec2 vClearGrid[];
-};
-
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
 void main()
@@ -37,7 +32,6 @@ void main()
 	uint cellInBlock = cell & 15u;
 
 	cellHistogram[cell] = 0;
-	vClearGrid[cell] = vec2(0.0);
 
 	if (cellInBlock > 0)
 		return;

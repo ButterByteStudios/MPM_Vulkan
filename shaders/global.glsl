@@ -1,15 +1,14 @@
-#define BIND_VR (0)
-#define BIND_VW (1)
-#define BIND_M (2)
-#define BIND_H (3)
-#define BIND_BC (4)
-#define BIND_BO (5)
-#define BIND_SID (6)
-#define BIND_MAT (7)
-#define BIND_GBF (8)
-#define BIND_PBF (9)
-#define BIND_CH (10)
-#define BIND_GBO (11)
+#define BIND_V (0)
+#define BIND_H (1)
+#define BIND_BC (2)
+#define BIND_BO (3)
+#define BIND_SID (4)
+#define BIND_MAT (5)
+#define BIND_GBF (6)
+#define BIND_PBF (7)
+#define BIND_CH (8)
+#define BIND_GBO (9)
+#define BIND_CO (10)
 
 
 #define BIND_PUBO (0)
@@ -60,6 +59,8 @@
 struct Bin
 {
 	mat2[BIN_SIZE] F;
+	mat2[BIN_SIZE] affine;
+	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] mass;
 	float[BIN_SIZE] hardening;
@@ -168,22 +169,4 @@ vec3 qw(float x)
         fma(-b, b, 0.75),
         0.5 * c * c
     );
-}
-
-vec2 qw0(vec2 x)
-{
-	vec2 xp = 1.5 + x;
-	return 0.5 * xp * xp;
-}
-
-vec2 qw1(vec2 x)
-{
-    vec2 xp = x + 1.0;
-    return fma(-xp, xp, vec2(0.75));
-}
-
-vec2 qw2(vec2 x)
-{
-	vec2 xp = x + 0.5;
-	return 0.5 * xp * xp;
 }

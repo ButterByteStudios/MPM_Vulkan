@@ -5,19 +5,9 @@
 #include "global.glsl"
 #include "constitutiveModels.glsl"
 
-layout(set = 0, std430, binding = BIND_VR) readonly buffer GridVelocitySSBOIn
+layout(set = 0, std430, binding = BIND_V) readonly buffer GridVelocitySSBOIn
 {
-	vec2 vRGrid[];
-};
-
-layout(set = 0, std430, binding = BIND_VW) writeonly buffer GridVelocitySSBOOut
-{
-	vec2 vWGrid[];
-};
-
-layout(set = 0, std430, binding = BIND_M) writeonly buffer GridMassSSBOOut
-{
-	float mGrid[];
+	vec2 vGrid[];
 };
 
 layout(set = 0, std430, binding = BIND_H) writeonly buffer BlockHistogramSSBOOut
@@ -106,8 +96,6 @@ layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 // Index = a suffix denoting the prefix is a flattened index
 
 shared vec2 shVRGrid[GBlock];
-shared vec2 shVWGrid[GBlock];
-shared float shMGrid[GBlock];
 
 void main()
 {
@@ -138,9 +126,7 @@ void main()
 	uint gridSubblockCellIndex = lossyMorton(blockCellCoords.x + subblockCellX, blockCellCoords.y + subblockCellY) + localIndex;
 	uint localSubblockIndex = pIndex;
 
-	shVRGrid[localSubblockIndex] = vRGrid[gridSubblockCellIndex];
-	shVWGrid[localSubblockIndex] = vec2(0);
-	shMGrid[localSubblockIndex] = 0;
+	shVRGrid[localSubblockIndex] = vGrid[gridSubblockCellIndex];
 
 	float invD = 4.0 * invDx * invDx;
 	float dtInvD = dt * invD;
@@ -235,101 +221,102 @@ void main()
 			bins[binIndex].F[pIndex] = F;
 
 			coords = ivec2(cellPosition - 0.5);
-			coordsInBlock = coords - blockCellCoords;
+			//coordsInBlock = coords - blockCellCoords;
 
-			d = coords - cellPosition;
+			//d = coords - cellPosition;
 
-			dx0 = dx0 = d.x * dx;
-			dx1 = dx1 = fma(d.x, dx, dx);
-			dx2 = dx2 = fma(d.x, dx, dx + dx);
+			//dx0 = d.x * dx;
+			//dx1 = fma(d.x, dx, dx);
+			//dx2 = fma(d.x, dx, dx + dx);
 
-			dy0 = dy0 = d.y * dx;
-			dy1 = dy1 = fma(d.y, dx, dx);
-			dy2 = dy2 = fma(d.y, dx, dx + dx);
-			
-			wu = qw(d.x);
-			wv = qw(d.y);
+			//dy0 = d.y * dx;
+			//dy1 = fma(d.y, dx, dx);
+			//dy2 = fma(d.y, dx, dx + dx);
 
-			w = outerProduct(wv, wu);
+			//wu = qw(d.x);
+			//wv = qw(d.y);
+
+			//w = outerProduct(wv, wu);
 
 			float volume = mass / rho;
 			
-			mat2 affine = (mass * B - dt * volume * kirchoff) * invD;
+			bins[binIndex].affine[pIndex] = (mass * B - dt * volume * kirchoff) * invD;
+			bins[binIndex].momentum[pIndex] = v * mass;
 
-			vec2 vm = v * mass;
+			//vec2 vm = v * mass;
 
-			vec2 ax0 = affine[0] * dx0 + vm;
-			vec2 ax1 = affine[0] * dx1 + vm;
-			vec2 ax2 = affine[0] * dx2 + vm;
+			//vec2 ax0 = affine[0] * dx0 + vm;
+			//vec2 ax1 = affine[0] * dx1 + vm;
+			//vec2 ax2 = affine[0] * dx2 + vm;
 
-			vec2 ay0 = affine[1] * dy0;
-			vec2 ay1 = affine[1] * dy1;
-			vec2 ay2 = affine[1] * dy2;
+			//vec2 ay0 = affine[1] * dy0;
+			//vec2 ay1 = affine[1] * dy1;
+			//vec2 ay2 = affine[1] * dy2;
 
-			vec3 vm00 = w[0][0] * vec3((ax0 + ay0), mass);
-			vec3 vm10 = w[1][0] * vec3((ax1 + ay0), mass);
-			vec3 vm20 = w[2][0] * vec3((ax2 + ay0), mass);	
-			
-			vec3 vm01 = w[0][1] * vec3((ax0 + ay1), mass);
-			vec3 vm11 = w[1][1] * vec3((ax1 + ay1), mass);
-			vec3 vm21 = w[2][1] * vec3((ax2 + ay1), mass);	
-			
-			vec3 vm02 = w[0][2] * vec3((ax0 + ay2), mass);
-			vec3 vm12 = w[1][2] * vec3((ax1 + ay2), mass);
-			vec3 vm22 = w[2][2] * vec3((ax2 + ay2), mass);
+			//vec3 vm00 = w[0][0] * vec3((ax0 + ay0), mass);
+			//vec3 vm10 = w[1][0] * vec3((ax1 + ay0), mass);
+			//vec3 vm20 = w[2][0] * vec3((ax2 + ay0), mass);	
 
-			int sx0 = gridStepX(coordsInBlock.x);
-			int sx1 = gridStepX(coordsInBlock.x + 1u);
+			//vec3 vm01 = w[0][1] * vec3((ax0 + ay1), mass);
+			//vec3 vm11 = w[1][1] * vec3((ax1 + ay1), mass);
+			//vec3 vm21 = w[2][1] * vec3((ax2 + ay1), mass);	
 
-			int sy0 = gridStepY(coordsInBlock.y);
-			int sy1 = gridStepY(coordsInBlock.y + 1u);
+			//vec3 vm02 = w[0][2] * vec3((ax0 + ay2), mass);
+			//vec3 vm12 = w[1][2] * vec3((ax1 + ay2), mass);
+			//vec3 vm22 = w[2][2] * vec3((ax2 + ay2), mass);
 
-			uint i00 = gridSubblockBlockIndex(coordsInBlock.x, coordsInBlock.y);
+			//int sx0 = gridStepX(coordsInBlock.x);
+			//int sx1 = gridStepX(coordsInBlock.x + 1u);
 
-			uint i10 = uint(int(i00) + sx0);
-			uint i20 = uint(int(i10) + sx1);
+			//int sy0 = gridStepY(coordsInBlock.y);
+			//int sy1 = gridStepY(coordsInBlock.y + 1u);
 
-			uint i01 = uint(int(i00) + sy0);
-			uint i11 = uint(int(i10) + sy0);
-			uint i21 = uint(int(i20) + sy0);
+			//uint i00 = gridSubblockBlockIndex(coordsInBlock.x, coordsInBlock.y);
 
-			uint i02 = uint(int(i01) + sy1);
-			uint i12 = uint(int(i11) + sy1);
-			uint i22 = uint(int(i21) + sy1);
+			//uint i10 = uint(int(i00) + sx0);
+			//uint i20 = uint(int(i10) + sx1);
 
-			atomicAdd(shVWGrid[i00].x, vm00.x);
-			atomicAdd(shVWGrid[i00].y, vm00.y);
-			atomicAdd(shVWGrid[i10].x, vm10.x);
-			atomicAdd(shVWGrid[i10].y, vm10.y);
-			atomicAdd(shVWGrid[i20].x, vm20.x);
-			atomicAdd(shVWGrid[i20].y, vm20.y);
+			//uint i01 = uint(int(i00) + sy0);
+			//uint i11 = uint(int(i10) + sy0);
+			//uint i21 = uint(int(i20) + sy0);
 
-			atomicAdd(shVWGrid[i01].x, vm01.x);
-			atomicAdd(shVWGrid[i01].y, vm01.y);
-			atomicAdd(shVWGrid[i11].x, vm11.x);
-			atomicAdd(shVWGrid[i11].y, vm11.y);
-			atomicAdd(shVWGrid[i21].x, vm21.x);
-			atomicAdd(shVWGrid[i21].y, vm21.y);
+			//uint i02 = uint(int(i01) + sy1);
+			//uint i12 = uint(int(i11) + sy1);
+			//uint i22 = uint(int(i21) + sy1);
 
-			atomicAdd(shVWGrid[i02].x, vm02.x);
-			atomicAdd(shVWGrid[i02].y, vm02.y);
-			atomicAdd(shVWGrid[i12].x, vm12.x);
-			atomicAdd(shVWGrid[i12].y, vm12.y);
-			atomicAdd(shVWGrid[i22].x, vm22.x);
-			atomicAdd(shVWGrid[i22].y, vm22.y);
+			//atomicAdd(shVWGrid[i00].x, vm00.x);
+			//atomicAdd(shVWGrid[i00].y, vm00.y);
+			//atomicAdd(shVWGrid[i10].x, vm10.x);
+			//atomicAdd(shVWGrid[i10].y, vm10.y);
+			//atomicAdd(shVWGrid[i20].x, vm20.x);
+			//atomicAdd(shVWGrid[i20].y, vm20.y);
+
+			//atomicAdd(shVWGrid[i01].x, vm01.x);
+			//atomicAdd(shVWGrid[i01].y, vm01.y);
+			//atomicAdd(shVWGrid[i11].x, vm11.x);
+			//atomicAdd(shVWGrid[i11].y, vm11.y);
+			//atomicAdd(shVWGrid[i21].x, vm21.x);
+			//atomicAdd(shVWGrid[i21].y, vm21.y);
+
+			//atomicAdd(shVWGrid[i02].x, vm02.x);
+			//atomicAdd(shVWGrid[i02].y, vm02.y);
+			//atomicAdd(shVWGrid[i12].x, vm12.x);
+			//atomicAdd(shVWGrid[i12].y, vm12.y);
+			//atomicAdd(shVWGrid[i22].x, vm22.x);
+			//atomicAdd(shVWGrid[i22].y, vm22.y);
 
 
-			atomicAdd(shMGrid[i00], vm00.z);
-			atomicAdd(shMGrid[i10], vm10.z);
-			atomicAdd(shMGrid[i20], vm20.z);
+			//atomicAdd(shMGrid[i00], vm00.z);
+			//atomicAdd(shMGrid[i10], vm10.z);
+			//atomicAdd(shMGrid[i20], vm20.z);
 
-			atomicAdd(shMGrid[i01], vm01.z);
-			atomicAdd(shMGrid[i11], vm11.z);
-			atomicAdd(shMGrid[i21], vm21.z);
+			//atomicAdd(shMGrid[i01], vm01.z);
+			//atomicAdd(shMGrid[i11], vm11.z);
+			//atomicAdd(shMGrid[i21], vm21.z);
 
-			atomicAdd(shMGrid[i02], vm02.z);
-			atomicAdd(shMGrid[i12], vm12.z);
-			atomicAdd(shMGrid[i22], vm22.z);
+			//atomicAdd(shMGrid[i02], vm02.z);
+			//atomicAdd(shMGrid[i12], vm12.z);
+			//atomicAdd(shMGrid[i22], vm22.z);
 
 			uvec2 cellCoords = coords - 1u;
 			// Can be extracted from the cellsum kernel
@@ -340,12 +327,6 @@ void main()
 			bins[binIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
 		}
 	}
-
-	barrier();
-
-	atomicAdd(vWGrid[gridSubblockCellIndex].x, shVWGrid[localSubblockIndex].x);
-	atomicAdd(vWGrid[gridSubblockCellIndex].y, shVWGrid[localSubblockIndex].y);
-	atomicAdd(mGrid[gridSubblockCellIndex], shMGrid[localSubblockIndex]);
 
 	// Toggle flags (should be done per particle)
 	if (pIndex == 0)

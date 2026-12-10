@@ -24,7 +24,7 @@ layout(set = 0, std430, binding = BIND_PBF) buffer ParticleBlockFlagSSBOInOut
 };
 
 
-layout(set = 0, std430, binding = BIND_SID) writeonly buffer ScatterIndirectOut
+layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
 {
 	uint scatterX;
 	uint scatterY;
@@ -56,5 +56,5 @@ void main()
 	vertexCount = newTotalBins * BIN_SIZE;
 
 	particleX += particleBlockFlag[pubo.particleBlocks - 1];
-	gridX += gridBlockFlag[pubo.gridBlocks - 1];
+	gridX = (gridX + gridBlockFlag[pubo.gridBlocks - 1]) * 4;
 }

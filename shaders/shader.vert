@@ -8,6 +8,8 @@
 struct Bin
 {
 	mat2[BIN_SIZE] F;
+	mat2[BIN_SIZE] affine;
+	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] mass;
 	float[BIN_SIZE] hardening;

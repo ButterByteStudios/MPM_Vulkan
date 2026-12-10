@@ -4,9 +4,14 @@
 #extension GL_KHR_shader_subgroup_shuffle_relative: enable
 #include "global.glsl"
 
-layout(set = 0, std430, binding = BIND_CH) buffer CellHistogramSSBOInOut
+layout(set = 0, std430, binding = BIND_CH) readonly buffer CellHistogramSSBOIn
 {
 	uint cellHistogram[];
+};
+
+layout(set = 0, std430, binding = BIND_CO) writeonly buffer CellOffsetSSBOOut
+{
+	uint cellOffset[];
 };
 
 // Add cell offsets buffer and separate it from the histogram. Is needed for the scatter
@@ -39,5 +44,5 @@ void main()
 
     //uint gridblock = id >> 4; // Remove bottom 4 of the partial morton for the grid block index
 
-    cellHistogram[id] = exclusiveSum;
+    cellOffset[id] = exclusiveSum;
 }

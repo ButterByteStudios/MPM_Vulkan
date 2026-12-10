@@ -142,6 +142,8 @@ struct IndirectDispatchData
 struct alignas(8) Bin
 {
 	glm::mat2 F[BIN_SIZE]; // (8 + 8) * 64 = 1024
+	glm::mat2 affine[BIN_SIZE];
+	glm::vec2 momentum[BIN_SIZE];
 	glm::vec2 position[BIN_SIZE]; // 8 * 32 = 256
 	float mass[BIN_SIZE]; // 4 * 32 = 128
 	float hardening[BIN_SIZE];
@@ -251,7 +253,7 @@ private:
 	VkDescriptorSetLayout binDescriptorSetLayout;
 	VkPipelineLayout computePipelineLayout;
 
-	VkPipeline g2p2gComputePipeline;
+	VkPipeline g2pComputePipeline;
 	VkPipeline processhistogramComputePipeline;
 	VkPipeline cellsumComputePipeline;
 	VkPipeline localsumComputePipeline;
@@ -261,7 +263,7 @@ private:
 	VkPipeline totalextractionComputePipeline;
 	VkPipeline createhashmapComputePipeline;
 	VkPipeline clearhistogramComputePipeline;
-	VkPipeline gridComputePipeline;
+	VkPipeline p2gComputePipeline;
 	VkPipeline registerparticlesComputePipeline;
 
 	VkSwapchainKHR swapChain;
@@ -300,8 +302,7 @@ private:
 	val::VulkanAllocator bufferAllocator;
 
 	std::vector<val::AllocatedBuffer> binBuffers; // Scatter requires a seperate read and write buffer to prevent race conditions
-	std::vector<val::AllocatedBuffer> vBuffers; // G2p2g requires a reperate read and write buffer to prevent race conditions
-	val::AllocatedBuffer mBuffer;
+	val::AllocatedBuffer vBuffer; // G2p2g requires a reperate read and write buffer to prevent race conditions
 	val::AllocatedBuffer histogramBuffer;
 	val::AllocatedBuffer binCountBuffer;
 	val::AllocatedBuffer binOffsetsBuffer;
@@ -311,6 +312,7 @@ private:
 	val::AllocatedBuffer particleBlockFlagBuffer; 
 	val::AllocatedBuffer gridBlockOffsetBuffer;
 	val::AllocatedBuffer cellHistogramBuffer;
+	val::AllocatedBuffer cellOffsetBuffer;
 
 	val::AllocatedBuffer indirectDispatchBuffer;
 
@@ -353,7 +355,7 @@ private:
 	// Add tool demo
 	bool addParticles = false;
 	uint32_t particleCount = 0;
-	uint32_t addParticleDensity = 1;
+	uint32_t addParticleDensity = 512;
 	uint32_t addedParticleCount = 0;
 
 	void mainLoop()
@@ -868,7 +870,7 @@ private:
 		//if (distance / static_cast<float>(dimensions) < 0.00001f)
 		//	particleScale = 0.2f;
 
-		uint32_t maxAddedParticles = static_cast<uint32_t>(static_cast<float>(addParticleDensity) * 1);
+		uint32_t maxAddedParticles = static_cast<uint32_t>(static_cast<float>(addParticleDensity) * particleScale);
 		addedParticleCount = particlesLeft < maxAddedParticles ? 0 : maxAddedParticles;
 
 		if (addedParticleCount == 0)
@@ -1436,24 +1438,23 @@ private:
 	{
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> substepSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12.0f / 12.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 11.0f / 11.0f }
 		};
 
-		substepComputeDescriptorAllocator.initPool(device, 2 * 12, substepSizes);
+		substepComputeDescriptorAllocator.initPool(device, 2 * 11, substepSizes);
 
 		dsl::DescriptorLayoutBuilder substepBuilder{};
-		substepBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // VR
-		substepBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // VW
-		substepBuilder.addBinding(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // M
-		substepBuilder.addBinding(3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // H
-		substepBuilder.addBinding(4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BC
-		substepBuilder.addBinding(5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BO
-		substepBuilder.addBinding(6, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // SID
-		substepBuilder.addBinding(7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MAT
-		substepBuilder.addBinding(8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBF
-		substepBuilder.addBinding(9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // PBF
-		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CH
-		substepBuilder.addBinding(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBO
+		substepBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // V
+		substepBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // H
+		substepBuilder.addBinding(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BC
+		substepBuilder.addBinding(3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BO
+		substepBuilder.addBinding(4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // SID
+		substepBuilder.addBinding(5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MAT
+		substepBuilder.addBinding(6, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBF
+		substepBuilder.addBinding(7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // PBF
+		substepBuilder.addBinding(8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CH
+		substepBuilder.addBinding(9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBO
+		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CO
 
 		substepBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, substepComputeDescriptorSetLayout);
 
@@ -1465,12 +1466,12 @@ private:
 		for (size_t i = 0; i < 2; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 12> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 11> descriptorWrites{};
 
-			VkDescriptorBufferInfo vBufferReadInfo{};
-			vBufferReadInfo.buffer = vBuffers[(i + 2 - 1) % 2].buffer;
-			vBufferReadInfo.offset = 0;
-			vBufferReadInfo.range = sizeof(glm::vec2) * nodeCount;
+			VkDescriptorBufferInfo vBufferInfo{};
+			vBufferInfo.buffer = vBuffer.buffer;
+			vBufferInfo.offset = 0;
+			vBufferInfo.range = sizeof(glm::vec2) * nodeCount;
 
 			binding = 0;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1479,42 +1480,14 @@ private:
 			descriptorWrites[binding].dstArrayElement = 0;
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &vBufferReadInfo;
-
-			VkDescriptorBufferInfo vBufferWriteInfo{};
-			vBufferWriteInfo.buffer = vBuffers[i].buffer;
-			vBufferWriteInfo.offset = 0;
-			vBufferWriteInfo.range = sizeof(glm::vec2) * nodeCount;
-
-			binding = 1;
-			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
-			descriptorWrites[binding].dstBinding = binding;
-			descriptorWrites[binding].dstArrayElement = 0;
-			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &vBufferWriteInfo;
-
-			VkDescriptorBufferInfo mBufferWriteInfo{};
-			mBufferWriteInfo.buffer = mBuffer.buffer;
-			mBufferWriteInfo.offset = 0;
-			mBufferWriteInfo.range = sizeof(float) * nodeCount;
-
-			binding = 2;
-			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
-			descriptorWrites[binding].dstBinding = binding;
-			descriptorWrites[binding].dstArrayElement = 0;
-			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &mBufferWriteInfo;
+			descriptorWrites[binding].pBufferInfo = &vBufferInfo;
 
 			VkDescriptorBufferInfo histogramBufferInfo{};
 			histogramBufferInfo.buffer = histogramBuffer.buffer;
 			histogramBufferInfo.offset = 0;
 			histogramBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
 
-			binding = 3;
+			binding = 1;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1528,7 +1501,7 @@ private:
 			binCountBufferInfo.offset = 0;
 			binCountBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
 
-			binding = 4;
+			binding = 2;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1542,7 +1515,7 @@ private:
 			binOffsetsBufferInfo.offset = 0;
 			binOffsetsBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
 
-			binding = 5;
+			binding = 3;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1556,7 +1529,7 @@ private:
 			indirectDispatchBufferInfo.offset = 0;
 			indirectDispatchBufferInfo.range = sizeof(IndirectDispatchData);
 
-			binding = 6;
+			binding = 4;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1570,7 +1543,7 @@ private:
 			materialsBufferInfo.offset = 0;
 			materialsBufferInfo.range = sizeof(uil::MaterialLayout) * MAX_MATERIAL_COUNT;
 
-			binding = 7;
+			binding = 5;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1584,7 +1557,7 @@ private:
 			gridBlockFlagBufferInfo.offset = 0;
 			gridBlockFlagBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
 
-			binding = 8;
+			binding = 6;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1598,7 +1571,7 @@ private:
 			particleBlockFlagBufferInfo.offset = 0;
 			particleBlockFlagBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
 
-			binding = 9;
+			binding = 7;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1612,7 +1585,7 @@ private:
 			cellHistogramBufferInfo.offset = 0;
 			cellHistogramBufferInfo.range = sizeof(uint32_t) * nodeCount;
 
-			binding = 10;
+			binding = 8;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1626,7 +1599,7 @@ private:
 			gridBlockOffsetBufferInfo.offset = 0;
 			gridBlockOffsetBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
 
-			binding = 11;
+			binding = 9;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
 			descriptorWrites[binding].dstBinding = binding;
@@ -1634,6 +1607,20 @@ private:
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &gridBlockOffsetBufferInfo;
+
+			VkDescriptorBufferInfo cellOffsetBufferInfo{};
+			cellOffsetBufferInfo.buffer = cellOffsetBuffer.buffer;
+			cellOffsetBufferInfo.offset = 0;
+			cellOffsetBufferInfo.range = sizeof(uint32_t) * nodeCount;
+
+			binding = 10;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &cellOffsetBufferInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -1695,7 +1682,7 @@ private:
 
 	void createComputePipelines()
 	{
-		auto g2p2gCode = readFile("../shaders/g2p2g.comp.spv");
+		auto g2pCode = readFile("../shaders/g2p.comp.spv");
 		auto processhistogramCode = readFile("../shaders/processhistogram.comp.spv");
 		auto cellsumCode = readFile("../shaders/cellsum.comp.spv");
 		auto localsumCode = readFile("../shaders/localsum.comp.spv");
@@ -1705,12 +1692,12 @@ private:
 		auto totalextractionCode = readFile("../shaders/totalextraction.comp.spv");
 		auto createhashmapCode = readFile("../shaders/createhashmap.comp.spv");
 		auto clearhistogramCode = readFile("../shaders/clearhistogram.comp.spv");
-		auto gridCode = readFile("../shaders/grid.comp.spv");
+		auto p2gCode = readFile("../shaders/p2g.comp.spv");
 		auto registerparticlesCode = readFile("../shaders/registerparticles.comp.spv");
 
 		std::vector<VkShaderModule> shaderModules =
 		{
-			createShaderModule(g2p2gCode),
+			createShaderModule(g2pCode),
 			createShaderModule(processhistogramCode),
 			createShaderModule(cellsumCode),
 			createShaderModule(localsumCode),
@@ -1720,7 +1707,7 @@ private:
 			createShaderModule(totalextractionCode),
 			createShaderModule(createhashmapCode),
 			createShaderModule(clearhistogramCode),
-			createShaderModule(gridCode),
+			createShaderModule(p2gCode),
 			createShaderModule(registerparticlesCode)
 		};
 
@@ -1772,7 +1759,7 @@ private:
 			throw std::runtime_error("Failed to create compute pipelines.");
 		}
 
-		g2p2gComputePipeline = pipelines[0];
+		g2pComputePipeline = pipelines[0];
 		processhistogramComputePipeline = pipelines[1];
 		cellsumComputePipeline = pipelines[2];
 		localsumComputePipeline = pipelines[3];
@@ -1782,7 +1769,7 @@ private:
 		totalextractionComputePipeline = pipelines[7];
 		createhashmapComputePipeline = pipelines[8];
 		clearhistogramComputePipeline = pipelines[9];
-		gridComputePipeline = pipelines[10];
+		p2gComputePipeline = pipelines[10];
 		registerparticlesComputePipeline = pipelines[11];
 
 		for (VkShaderModule& module : shaderModules)
@@ -1983,7 +1970,7 @@ private:
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 0, 1, &substepDescriptorSets[currentCompute], 0, nullptr);
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 2, 1, &binDescriptorSets[currentBin], 0, nullptr);
 
-			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, g2p2gComputePipeline);
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, g2pComputePipeline);
 			vkCmdDispatch(commandBuffer, particleBlockDimensions, particleBlockDimensions, 1);
 
 			vkCmdPipelineBarrier(commandBuffer,
@@ -2102,7 +2089,7 @@ private:
 				0, nullptr
 			);
 
-			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, gridComputePipeline);
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, p2gComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 10);
 
 			vkCmdPipelineBarrier(commandBuffer,
@@ -2225,7 +2212,6 @@ private:
 	void createShaderStorageBuffers()
 	{
 		binBuffers.resize(MAX_FRAMES_IN_FLIGHT);
-		vBuffers.resize(2);
 
 		//float pi = 3.14159265358979323846f;
 		//float worldR = size * (dimensions / 2) * dx;
@@ -2326,34 +2312,14 @@ private:
 		stagingBuffer = createStagingBuffer(bufferSize);
 		memcpy(stagingBuffer.mapped, v.data(), (size_t)bufferSize);
 
-		for (size_t i = 0; i < 2; i++)
-		{
-			vBuffers[i] = bufferAllocator.create({
-				bufferSize,
-				val::BufferUsage::Storage,
-				val::BufferLifetime::Static
-				});
-
-			copyBuffer(stagingBuffer.buffer, vBuffers[i].buffer, bufferSize);
-		}
-
-		stagingBuffer.dispose();
-		//
-
-		// M
-		std::vector<float> m(cells);
-		bufferSize = sizeof(float) * cells;
-
-		stagingBuffer = createStagingBuffer(bufferSize);
-		memcpy(stagingBuffer.mapped, m.data(), (size_t)bufferSize);
-
-		mBuffer = bufferAllocator.create({
+		vBuffer = bufferAllocator.create({
 			bufferSize,
 			val::BufferUsage::Storage,
 			val::BufferLifetime::Static
 			});
 
-		copyBuffer(stagingBuffer.buffer, mBuffer.buffer, bufferSize);
+		copyBuffer(stagingBuffer.buffer, vBuffer.buffer, bufferSize);
+		
 
 		stagingBuffer.dispose();
 		//
@@ -2532,6 +2498,24 @@ private:
 			});
 
 		copyBuffer(stagingBuffer.buffer, gridBlockOffsetBuffer.buffer, bufferSize);
+
+		stagingBuffer.dispose();
+		//
+
+		// Particle block index hashmap
+		std::vector<uint32_t> go(nodeCount);
+		bufferSize = sizeof(uint32_t) * nodeCount;
+
+		stagingBuffer = createStagingBuffer(bufferSize);
+		memcpy(stagingBuffer.mapped, go.data(), (size_t)bufferSize);
+
+		cellOffsetBuffer = bufferAllocator.create({
+			bufferSize,
+			val::BufferUsage::Storage,
+			val::BufferLifetime::Static
+			});
+
+		copyBuffer(stagingBuffer.buffer, cellOffsetBuffer.buffer, bufferSize);
 
 		stagingBuffer.dispose();
 		//
@@ -2932,7 +2916,7 @@ private:
 		vkDestroyPipeline(device, graphicsPipeline, nullptr);
 		vkDestroyPipelineLayout(device, graphicsPipelineLayout, nullptr);
 
-		vkDestroyPipeline(device, g2p2gComputePipeline, nullptr);
+		vkDestroyPipeline(device, g2pComputePipeline, nullptr);
 		vkDestroyPipeline(device, processhistogramComputePipeline, nullptr);
 		vkDestroyPipeline(device, cellsumComputePipeline, nullptr);
 		vkDestroyPipeline(device, localsumComputePipeline, nullptr);
@@ -2942,7 +2926,7 @@ private:
 		vkDestroyPipeline(device, createhashmapComputePipeline, nullptr);
 		vkDestroyPipeline(device, scatterComputePipeline, nullptr);
 		vkDestroyPipeline(device, clearhistogramComputePipeline, nullptr);
-		vkDestroyPipeline(device, gridComputePipeline, nullptr);
+		vkDestroyPipeline(device, p2gComputePipeline, nullptr);
 		vkDestroyPipeline(device, registerparticlesComputePipeline, nullptr);
 		vkDestroyPipelineLayout(device, computePipelineLayout, nullptr);
 
@@ -2971,12 +2955,7 @@ private:
 		vkDestroyDescriptorSetLayout(device, frameComputeDescriptorSetLayout, nullptr);
 		vkDestroyDescriptorSetLayout(device, binDescriptorSetLayout, nullptr);
 
-		for (size_t i = 0; i < 2; i++)
-		{
-			vBuffers[i].dispose();
-		}
-
-		mBuffer.dispose();
+		vBuffer.dispose();
 		histogramBuffer.dispose();
 		binCountBuffer.dispose();
 		binOffsetsBuffer.dispose();
@@ -2987,6 +2966,7 @@ private:
 		particleBlockFlagBuffer.dispose();
 		cellHistogramBuffer.dispose();
 		gridBlockOffsetBuffer.dispose();
+		cellOffsetBuffer.dispose();
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
