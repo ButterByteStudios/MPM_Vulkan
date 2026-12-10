@@ -18,6 +18,11 @@ layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 	uint cellHistogram[];
 };
 
+layout(set = 0, std430, binding = BIND_PBOR) buffer ParticleBlockOffsetSSBOOut
+{
+	uint particleBlockOffset[];
+};
+
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
 void main()
@@ -30,14 +35,11 @@ void main()
 
 	if (cellInBlock > 0)
 		return;
-	
-	if (block < pubo.particleBlocks)
-	{
-		histogram[block] = 0;
-	}
 
-	if (block < pubo.gridBlocks)
+	if (block < pubo.gridBlocks) // should be paddedgridblocks
 	{
 		gridBlockFlag[block] = 0;
+		histogram[block] = 0;
+		particleBlockOffset[block] = 0;
 	}
 }

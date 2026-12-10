@@ -28,6 +28,11 @@ layout(set = 0, std430, binding = BIND_CO) readonly buffer CellOffsetSSBOIn
 	uint cellOffset[];
 };
 
+layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffsetSSBOIn
+{
+	uint particleBlockOffset[];
+};
+
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 
 void main()
@@ -45,7 +50,7 @@ void main()
 	// Find block index from pos = (floor(cellpos + 0.5) - 2) / 4
 	uvec2 cellCoords = uvec2(cellPos - 1.5);
 	uvec2 blockCoords = cellCoords >> LOG2_G; // Divide by 4
-	uint block = particleBlockIndex(blockCoords.x, blockCoords.y);
+	uint block = morton(blockCoords.x, blockCoords.y);
 
 	uint particleInCell = binsIn[bIndex].particleInCell[currentPIndex];
 	uint offset = cellOffset[partialMorton(cellCoords.x, cellCoords.y)] + particleInCell;

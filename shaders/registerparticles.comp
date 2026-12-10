@@ -41,7 +41,7 @@ layout(set = 0, std430, binding = BIND_GBO) buffer GridBlockOffsetSSBOOut
 	uint gridBlockOffset[];
 };
 
-layout(set = 0, std430, binding = BIND_PBO) buffer ParticleBlockOffsetSSBOOut
+layout(set = 0, std430, binding = BIND_PBOW) buffer ParticleBlockOffsetSSBOOut
 {
 	uint particleBlockOffset[];
 };
@@ -65,8 +65,13 @@ layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
 	uint gridX;
 	uint gridY;
 	uint gridZ;
+
+    uint g2pX;
+	uint g2pY;
+	uint g2pZ;
 	
     uint totalBins;
+    uint nextTotalBins;
 };
 
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
@@ -120,24 +125,24 @@ void main()
         bins[bIndex].particleCount = particleCount;
     }
 
-    uint gridBlock = gridBlockIndex(blockCoords.x,blockCoords.y);
+    uint gridBlock = morton(blockCoords.x,blockCoords.y);
 
-	if (atomicAdd(histogram[particleBlockIndex(blockCoords.x, blockCoords.y)], 1) == 0)
+	if (atomicAdd(histogram[gridBlock], 1) == 0)
         particleBlockOffset[atomicAdd(particleX, 1u)] = gridBlock;
 
 	// Grid blocks can overlap. The bottom left of the 4 used subblocks is the index of gridblockcoords
 	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
         gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
     
-    gridBlock = gridBlockIndex(blockCoords.x + 1, blockCoords.y);
+    gridBlock = morton(blockCoords.x + 1, blockCoords.y);
 	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
         gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
 
-    gridBlock = gridBlockIndex(blockCoords.x, blockCoords.y + 1);
+    gridBlock = morton(blockCoords.x, blockCoords.y + 1);
 	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
         gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
 
-    gridBlock = gridBlockIndex(blockCoords.x + 1, blockCoords.y + 1);
+    gridBlock = morton(blockCoords.x + 1, blockCoords.y + 1);
 	if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
         gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
 }

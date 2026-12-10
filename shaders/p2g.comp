@@ -99,7 +99,7 @@ void main()
             uint particleOffset = offset & BIN_MASK;
 
             uvec2 particleBlockCoords = particleBlockRelativeCoords >> LOG2_G;
-            uint baseBin = binOffsets[particleBlockIndex(particleBlockCoords.x, particleBlockCoords.y)] + binOffset;
+            uint baseBin = binOffsets[morton(particleBlockCoords.x, particleBlockCoords.y)] + binOffset;
             uint particleCount = cellHistogram[cellIndex];
 
             for (int i = 0; i < particleCount + 7u; i+=8)

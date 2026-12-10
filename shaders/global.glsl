@@ -5,10 +5,11 @@
 #define BIND_SID (4)
 #define BIND_MAT (5)
 #define BIND_GBF (6)
-#define BIND_PBO (7)
+#define BIND_PBOR (7)
 #define BIND_CH (8)
 #define BIND_GBO (9)
 #define BIND_CO (10)
+#define BIND_PBOW (11)
 
 
 #define BIND_PUBO (0)
@@ -123,16 +124,6 @@ uint partialMorton(uint x, uint y)
 uint lossyMorton(uint x, uint y)
 {
 	return (((part1by1(x)) | (part1by1(y) << 1)) & 0xFFFFFFF0);
-}
-
-uint gridBlockIndex(uint x, uint y)
-{
-	return part1by1(x) | (part1by1(y) << 1);
-}
-
-uint particleBlockIndex(uint x, uint y)
-{
-	return x + y * pubo.particleBlockDimensions;
 }
 
 vec2 hash22(uvec2 q)

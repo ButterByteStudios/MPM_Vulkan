@@ -26,8 +26,13 @@ layout(set = 0, std430, binding = BIND_SID) writeonly buffer ScatterIndirectOut
 	uint gridX;
 	uint gridY;
 	uint gridZ;
+
+	uint g2pX;
+	uint g2pY;
+	uint g2pZ;
 	
     uint totalBins;
+	uint nextTotalBins;
 };
 
 

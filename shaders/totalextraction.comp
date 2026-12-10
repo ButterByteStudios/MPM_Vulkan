@@ -36,19 +36,25 @@ layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
 	uint gridX;
 	uint gridY;
 	uint gridZ;
+
+	uint g2pX;
+	uint g2pY;
+	uint g2pZ;
 	
     uint totalBins;
+	uint nextTotalBins;
 };
 
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-	uint newTotalBins = blockBinOffsets[pubo.particleBlocks - 1] + blockBinCount[pubo.particleBlocks - 1];
-    scatterX = newTotalBins;
-	totalBins = newTotalBins;
-	vertexCount = newTotalBins * BIN_SIZE;
+    scatterX = nextTotalBins;
+	totalBins = nextTotalBins;
+	vertexCount = nextTotalBins * BIN_SIZE;
+	g2pX = particleX;
 
+	nextTotalBins = 0;
 	particleX = 0;
 	gridX = 0;
 }

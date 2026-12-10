@@ -14,13 +14,12 @@ layout(set = 0, std430, binding = BIND_CO) writeonly buffer CellOffsetSSBOOut
 	uint cellOffset[];
 };
 
-layout(set = 0, std430, binding = BIND_PBO) buffer ParticleBlockOffsetSSBOOut
+layout(set = 0, std430, binding = BIND_PBOW) buffer ParticleBlockOffsetSSBOOut
 {
 	uint particleBlockOffset[];
 };
 
-// Add cell offsets buffer and separate it from the histogram. Is needed for the scatter
-
+// Bad subgroup occupation, but too lazy to fix
 layout(local_size_x = 16, local_size_y = 1, local_size_z = 1) in;
 
 // Hillis-Steele scan, could be changed to blelloch ig
