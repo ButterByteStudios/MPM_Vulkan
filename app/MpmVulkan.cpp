@@ -2019,43 +2019,6 @@ private:
 				0, nullptr
 			);
 
-			// Look into https://research.nvidia.com/publication/2016-03_single-pass-parallel-prefix-scan-decoupled-look-back
-			//vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, localsumComputePipeline);
-			//vkCmdDispatch(commandBuffer, ceilIntDivision(paddedGridBlockCount, SUM_KERNEL_SIZE), 1, 1);
-			//
-			//vkCmdPipelineBarrier(commandBuffer,
-			//	VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			//	VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			//	0,
-			//	1, &computeToComputeBarrier,
-			//	0, nullptr,
-			//	0, nullptr
-			//);
-			//
-			//vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, partialglobalsumComputePipeline);
-			//vkCmdDispatch(commandBuffer, 1, 1, 1);
-			//
-			//vkCmdPipelineBarrier(commandBuffer,
-			//	VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			//	VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			//	0,
-			//	1, &computeToComputeBarrier,
-			//	0, nullptr,
-			//	0, nullptr
-			//);
-			//
-			//vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, globalsumComputePipeline);
-			//vkCmdDispatch(commandBuffer, ceilIntDivision(paddedGridBlockCount, SUM_KERNEL_SIZE), 1, 1);
-			//
-			//vkCmdPipelineBarrier(commandBuffer,
-			//	VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			//	VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			//	0,
-			//	1, &computeToComputeBarrier,
-			//	0, nullptr,
-			//	0, nullptr
-			//);
-
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, scatterComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
 
@@ -2073,6 +2036,18 @@ private:
 
 			vkCmdPipelineBarrier(commandBuffer,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+				0,
+				1, &computeToIndirectBarrier,
+				0, nullptr,
+				0, nullptr
+			);
+
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, clearhistogramComputePipeline);
+			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 10);
+
+			vkCmdPipelineBarrier(commandBuffer,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 				0,
 				1, &computeToComputeBarrier,
@@ -2082,19 +2057,6 @@ private:
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, totalextractionComputePipeline);
 			vkCmdDispatch(commandBuffer, 1, 1, 1);
-
-			vkCmdPipelineBarrier(commandBuffer,
-				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
-				0,
-				1, &computeToIndirectBarrier,
-				0, nullptr,
-				0, nullptr
-			);
-
-			// We know which blocks are occupied, so just only clear those
-			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, clearhistogramComputePipeline);
-			vkCmdDispatch(commandBuffer, ceilIntDivision(nodeCount, SUM_KERNEL_SIZE), 1, 1);
 
 			vkCmdPipelineBarrier(commandBuffer,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,

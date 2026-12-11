@@ -18,28 +18,67 @@ layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 	uint cellHistogram[];
 };
 
-layout(set = 0, std430, binding = BIND_PBOR) buffer ParticleBlockOffsetSSBOOut
+layout(set = 0, std430, binding = BIND_PBOR) writeonly buffer ParticleBlockOffsetSSBOOut
 {
-	uint particleBlockOffset[];
+	uint particleBlockOffsetR[];
 };
 
-layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffsetSSBOIn
+{
+	uint particleBlockOffsetW[];
+};
+
+layout(set = 0, std430, binding = BIND_GBO) readonly buffer GridBlockOffsetSSBOIn
+{
+	uint gridBlockOffset[];
+};
+
+layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
+{
+	uint scatterX;
+	uint scatterY;
+	uint scatterZ;
+
+	uint vertexCount;
+	uint instanceCount;
+	uint firstVertex;
+	uint firstInstance;
+
+	uint particleX;
+	uint particleY;
+	uint particleZ;
+
+	uint gridX;
+	uint gridY;
+	uint gridZ;
+
+	uint g2pX;
+	uint g2pY;
+	uint g2pZ;
+	
+    uint totalBins;
+	uint nextTotalBins;
+};
+
+// Bad occupancy. Solve.
+layout(local_size_x = 16, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-	uint cell = gl_GlobalInvocationID.x;
-	uint block = gl_GlobalInvocationID.x >> 4;
-	uint cellInBlock = cell & 15u;
+	uint particleBlock = particleBlockOffsetW[gl_WorkGroupID.x];
 
-	cellHistogram[cell] = 0;
-
-	if (cellInBlock > 0)
-		return;
-
-	if (block < pubo.gridBlocks) // should be paddedgridblocks
+	// Clear cell things
+	if (gl_WorkGroupID.x < particleX)
 	{
-		gridBlockFlag[block] = 0;
-		histogram[block] = 0;
-		particleBlockOffset[block] = 0;
+		cellHistogram[(particleBlock << 4) + gl_LocalInvocationID.x] = 0;
+
+		if (gl_LocalInvocationID.x == 0)
+		{
+			particleBlockOffsetR[particleBlock] = 0;
+			histogram[particleBlock] = 0;
+		}
 	}
+
+	if (gl_LocalInvocationID.x == 0)
+		gridBlockFlag[gridBlockOffset[gl_WorkGroupID.x]] = 0;
 }
