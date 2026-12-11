@@ -52,9 +52,9 @@ layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
 	uint nextTotalBins;
 };
 
+// Very very very bad subgroup occupation. Fix
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
-// Since histogram knows how many particles each particleblock has, maybe the prefix sum can be removed and it can be done in here (kinda like with the grid and particle block offsets)
 void main()
 {
 	if (gl_GlobalInvocationID.x >= pubo.particleBlocks)
@@ -66,6 +66,7 @@ void main()
 	uint particleCount = histogram[block];
 	uint binCount = (particleCount + BIN_SIZE - 1) >> LOG2_BIN_SIZE;
 
+	// Only for the active particleblocks. Offsets are unordered (theres no guaranteed particleblock order)
 	blockBinCount[block] = binCount;
 	blockBinOffsets[block] = atomicAdd(nextTotalBins, binCount);
 }

@@ -34,7 +34,10 @@ layout(set = 0, binding = 0) uniform ParameterUBO
 	float dx;
 	float invDx;
 	uint dimensions;
-	uint blockDimensions;
+	uint particleBlockDimensions;
+	uint particleBlocks;
+	uint gridBlockDimensions;
+	uint gridBlocks;
 	float dt;
 	float invDt;
 } pubo;
@@ -103,7 +106,7 @@ void main()
 	int bin = particle >> LOG2_BIN_SIZE;
 	uint particleInBin = particle & BIN_MASK;
 	uint particleCount = binsIn[bin].particleCount;
-	float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
+	float cflSpeed = pubo.dx * pubo.invDt;
 
 	if (particleInBin >= particleCount)
 	{
@@ -124,6 +127,6 @@ void main()
 
 		vec2 col = binsIn[bin].momentum[particleInBin] / binsIn[bin].mass[particleInBin];
 
-		fragColor = OklabToRgb(vec3(max(length(col / 40), 0.3), col / 100));
+		fragColor = OklabToRgb(vec3(max(length(col / cflSpeed * 10), 0.3), col / cflSpeed * 5));
 	}
 }

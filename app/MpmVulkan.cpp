@@ -261,9 +261,6 @@ private:
 	VkPipeline g2pComputePipeline;
 	VkPipeline processhistogramComputePipeline;
 	VkPipeline cellsumComputePipeline;
-	VkPipeline localsumComputePipeline;
-	VkPipeline partialglobalsumComputePipeline;
-	VkPipeline globalsumComputePipeline;
 	VkPipeline scatterComputePipeline;
 	VkPipeline totalextractionComputePipeline;
 	VkPipeline clearhistogramComputePipeline;
@@ -324,7 +321,7 @@ private:
 	std::vector<val::AllocatedBuffer> cameraBuffers;
 	std::vector<val::AllocatedBuffer> toolBuffers;
 
-	uint32_t dimensions = 1 << 9;
+	uint32_t dimensions = 1 << 11;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -349,7 +346,7 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 8.0f / dimensions;
+	float dx = 32.0f / dimensions;
 	float dt = 0.00001f;
 	uint32_t substeps = 15;
 	glm::vec2 cameraPos = glm::vec2(0.0);
@@ -359,7 +356,7 @@ private:
 	// Add tool demo
 	bool addParticles = false;
 	uint32_t particleCount = 0;
-	uint32_t addParticleDensity = 512;
+	uint32_t addParticleDensity = 100;
 	uint32_t addedParticleCount = 0;
 
 	void mainLoop()
@@ -853,7 +850,7 @@ private:
 		memcpy(cameraBuffers[currentImage].mapped, &cUBO, sizeof(cUBO));
 
 		ToolUBO tUBO{};
-		tUBO.toolSize = 10.0f;
+		tUBO.toolSize = 3.0f;
 
 		glm::vec2 pos = glm::clamp(cellspaceMousePos, 4.0f + tUBO.toolSize, static_cast<float>(dimensions) - 4.0f - tUBO.toolSize);
 		glm::vec2 previousPos = glm::clamp(lastCellspaceMousePos, 4.0f + tUBO.toolSize, static_cast<float>(dimensions) - 4.0f - tUBO.toolSize);
@@ -1704,9 +1701,6 @@ private:
 		auto g2pCode = readFile("../shaders/g2p.comp.spv");
 		auto processhistogramCode = readFile("../shaders/processhistogram.comp.spv");
 		auto cellsumCode = readFile("../shaders/cellsum.comp.spv");
-		auto localsumCode = readFile("../shaders/localsum.comp.spv");
-		auto partialglobalsumCode = readFile("../shaders/partialglobalsum.comp.spv");
-		auto globalsumCode = readFile("../shaders/globalsum.comp.spv");
 		auto scatterCode = readFile("../shaders/scatter.comp.spv");
 		auto totalextractionCode = readFile("../shaders/totalextraction.comp.spv");
 		auto clearhistogramCode = readFile("../shaders/clearhistogram.comp.spv");
@@ -1718,9 +1712,6 @@ private:
 			createShaderModule(g2pCode),
 			createShaderModule(processhistogramCode),
 			createShaderModule(cellsumCode),
-			createShaderModule(localsumCode),
-			createShaderModule(partialglobalsumCode),
-			createShaderModule(globalsumCode),
 			createShaderModule(scatterCode),
 			createShaderModule(totalextractionCode),
 			createShaderModule(clearhistogramCode),
@@ -1779,14 +1770,11 @@ private:
 		g2pComputePipeline = pipelines[0];
 		processhistogramComputePipeline = pipelines[1];
 		cellsumComputePipeline = pipelines[2];
-		localsumComputePipeline = pipelines[3];
-		partialglobalsumComputePipeline = pipelines[4];
-		globalsumComputePipeline = pipelines[5];
-		scatterComputePipeline = pipelines[6];
-		totalextractionComputePipeline = pipelines[7];
-		clearhistogramComputePipeline = pipelines[8];
-		p2gComputePipeline = pipelines[9];
-		registerparticlesComputePipeline = pipelines[10];
+		scatterComputePipeline = pipelines[3];
+		totalextractionComputePipeline = pipelines[4];
+		clearhistogramComputePipeline = pipelines[5];
+		p2gComputePipeline = pipelines[6];
+		registerparticlesComputePipeline = pipelines[7];
 
 		for (VkShaderModule& module : shaderModules)
 		{
@@ -2932,9 +2920,6 @@ private:
 		vkDestroyPipeline(device, g2pComputePipeline, nullptr);
 		vkDestroyPipeline(device, processhistogramComputePipeline, nullptr);
 		vkDestroyPipeline(device, cellsumComputePipeline, nullptr);
-		vkDestroyPipeline(device, localsumComputePipeline, nullptr);
-		vkDestroyPipeline(device, partialglobalsumComputePipeline, nullptr);
-		vkDestroyPipeline(device, globalsumComputePipeline, nullptr);
 		vkDestroyPipeline(device, totalextractionComputePipeline, nullptr);
 		vkDestroyPipeline(device, scatterComputePipeline, nullptr);
 		vkDestroyPipeline(device, clearhistogramComputePipeline, nullptr);
