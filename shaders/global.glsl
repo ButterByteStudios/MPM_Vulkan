@@ -2,7 +2,7 @@
 #define BIND_H (1)
 #define BIND_BC (2)
 #define BIND_BO (3)
-#define BIND_SID (4)
+#define BIND_ID (4)
 #define BIND_MAT (5)
 #define BIND_GBF (6)
 #define BIND_PBOR (7)

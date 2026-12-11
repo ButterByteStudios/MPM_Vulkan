@@ -262,7 +262,7 @@ private:
 	VkPipeline processhistogramComputePipeline;
 	VkPipeline cellsumComputePipeline;
 	VkPipeline scatterComputePipeline;
-	VkPipeline totalextractionComputePipeline;
+	VkPipeline indirectsetupComputePipeline;
 	VkPipeline clearhistogramComputePipeline;
 	VkPipeline p2gComputePipeline;
 	VkPipeline registerparticlesComputePipeline;
@@ -1449,7 +1449,7 @@ private:
 		substepBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // H
 		substepBuilder.addBinding(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BC
 		substepBuilder.addBinding(3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BO
-		substepBuilder.addBinding(4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // SID
+		substepBuilder.addBinding(4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // ID
 		substepBuilder.addBinding(5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MAT
 		substepBuilder.addBinding(6, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBF
 		substepBuilder.addBinding(7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // PBOR
@@ -1702,7 +1702,7 @@ private:
 		auto processhistogramCode = readFile("../shaders/processhistogram.comp.spv");
 		auto cellsumCode = readFile("../shaders/cellsum.comp.spv");
 		auto scatterCode = readFile("../shaders/scatter.comp.spv");
-		auto totalextractionCode = readFile("../shaders/totalextraction.comp.spv");
+		auto indirectsetupCode = readFile("../shaders/indirectsetup.comp.spv");
 		auto clearhistogramCode = readFile("../shaders/clearhistogram.comp.spv");
 		auto p2gCode = readFile("../shaders/p2g.comp.spv");
 		auto registerparticlesCode = readFile("../shaders/registerparticles.comp.spv");
@@ -1713,7 +1713,7 @@ private:
 			createShaderModule(processhistogramCode),
 			createShaderModule(cellsumCode),
 			createShaderModule(scatterCode),
-			createShaderModule(totalextractionCode),
+			createShaderModule(indirectsetupCode),
 			createShaderModule(clearhistogramCode),
 			createShaderModule(p2gCode),
 			createShaderModule(registerparticlesCode)
@@ -1771,7 +1771,7 @@ private:
 		processhistogramComputePipeline = pipelines[1];
 		cellsumComputePipeline = pipelines[2];
 		scatterComputePipeline = pipelines[3];
-		totalextractionComputePipeline = pipelines[4];
+		indirectsetupComputePipeline = pipelines[4];
 		clearhistogramComputePipeline = pipelines[5];
 		p2gComputePipeline = pipelines[6];
 		registerparticlesComputePipeline = pipelines[7];
@@ -2055,7 +2055,7 @@ private:
 				0, nullptr
 			);
 
-			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, totalextractionComputePipeline);
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, indirectsetupComputePipeline);
 			vkCmdDispatch(commandBuffer, 1, 1, 1);
 
 			vkCmdPipelineBarrier(commandBuffer,
@@ -2882,7 +2882,7 @@ private:
 		vkDestroyPipeline(device, g2pComputePipeline, nullptr);
 		vkDestroyPipeline(device, processhistogramComputePipeline, nullptr);
 		vkDestroyPipeline(device, cellsumComputePipeline, nullptr);
-		vkDestroyPipeline(device, totalextractionComputePipeline, nullptr);
+		vkDestroyPipeline(device, indirectsetupComputePipeline, nullptr);
 		vkDestroyPipeline(device, scatterComputePipeline, nullptr);
 		vkDestroyPipeline(device, clearhistogramComputePipeline, nullptr);
 		vkDestroyPipeline(device, p2gComputePipeline, nullptr);

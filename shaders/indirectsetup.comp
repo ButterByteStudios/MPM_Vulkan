@@ -18,7 +18,7 @@ layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOInOut
 	uint gridBlockFlag[];
 };
 
-layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
+layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
 {
 	uint scatterX;
 	uint scatterY;
