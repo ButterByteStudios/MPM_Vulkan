@@ -356,7 +356,7 @@ private:
 	// Add tool demo
 	bool addParticles = false;
 	uint32_t particleCount = 0;
-	uint32_t addParticleDensity = 100;
+	uint32_t addParticleDensity = 150;
 	uint32_t addedParticleCount = 0;
 
 	void mainLoop()
@@ -872,7 +872,7 @@ private:
 		//	particleScale = 0.2f;
 
 		uint32_t maxAddedParticles = static_cast<uint32_t>(static_cast<float>(addParticleDensity) * particleScale);
-		addedParticleCount = particlesLeft < maxAddedParticles ? 0 : maxAddedParticles;
+		addedParticleCount = particlesLeft < maxAddedParticles ? particlesLeft : maxAddedParticles;
 
 		if (addedParticleCount == 0)
 			addParticles = false;

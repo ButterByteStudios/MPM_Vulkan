@@ -127,6 +127,6 @@ void main()
 
 		vec2 col = binsIn[bin].momentum[particleInBin] / binsIn[bin].mass[particleInBin];
 
-		fragColor = OklabToRgb(vec3(max(length(col / cflSpeed * 10), 0.3), col / cflSpeed * 5));
+		fragColor = OklabToRgb(vec3(max(length(col / cflSpeed * 30), 0.3), col / cflSpeed * 5));
 	}
 }

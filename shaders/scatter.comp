@@ -48,15 +48,13 @@ void main()
 	vec2 cellPos = binsIn[bIndex].position[currentPIndex];
 
 	// Find block index from pos = (floor(cellpos + 0.5) - 2) / 4
-	uvec2 cellCoords = uvec2(cellPos - 1.5);
-	uvec2 blockCoords = cellCoords >> LOG2_G; // Divide by 4
-	uint block = morton(blockCoords.x, blockCoords.y);
+	uint cellIndex = partialMorton(uint(cellPos.x - 1.5), uint(cellPos.y - 1.5));
 
 	uint particleInCell = binsIn[bIndex].particleInCell[currentPIndex];
-	uint offset = cellOffset[partialMorton(cellCoords.x, cellCoords.y)] + particleInCell;
+	uint offset = cellOffset[cellIndex] + particleInCell;
 	uint nextPIndex = offset & BIN_MASK;
 	uint binInBlock = offset >> LOG2_BIN_SIZE;
-	uint nextBIndex = binOffsets[block] + binInBlock;
+	uint nextBIndex = binOffsets[cellIndex >> 4] + binInBlock;
 
 	binsOut[nextBIndex].F[nextPIndex] = binsIn[bIndex].F[currentPIndex];
 	binsOut[nextBIndex].affine[nextPIndex] = binsIn[bIndex].affine[currentPIndex];
@@ -69,6 +67,6 @@ void main()
 	if (nextPIndex == 0)
 	{
 		// Use the total particles in the block and the current particle
-		binsOut[nextBIndex].particleCount = min(histogram[block] - (binInBlock << LOG2_BIN_SIZE), BIN_SIZE);
+		binsOut[nextBIndex].particleCount = min(histogram[cellIndex >> 4] - (binInBlock << LOG2_BIN_SIZE), BIN_SIZE);
 	}
 }

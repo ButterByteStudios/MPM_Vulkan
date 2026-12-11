@@ -25,7 +25,7 @@ layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffset
 	uint particleBlockOffset[];
 };
 
-layout(set = 0, std430, binding = BIND_SID) buffer ScatterIndirectOut
+layout(set = 0, std430, binding = BIND_ID) buffer ScatterIndirectOut
 {
 	uint scatterX;
 	uint scatterY;
