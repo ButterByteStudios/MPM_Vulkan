@@ -24,13 +24,11 @@ namespace uil
     {
         EraserToolData gpuData{};
 
-        glm::vec2 blockPos = (cellPos - 2.0f) * 0.25f;
-
-        glm::ivec2 bottomLeftBlock = glm::ivec2(blockPos - eraserSize);
-        //glm::uvec2 topLeftBlock = glm::uvec2(glm::ceil(blockPos + eraserSize));
-
-        gpuData.blockCoords = bottomLeftBlock;
+        gpuData.cellPos = cellPos;
         gpuData.eraserSize = eraserSize;
+        gpuData.eraserShape = eraserShape;
+
+        this->gpuData = gpuData;
     }
 
     ToolGPUData uil::EraserTool::getGPUData()

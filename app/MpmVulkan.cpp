@@ -254,6 +254,7 @@ private:
 	VkPipeline clearhistogramComputePipeline;
 	VkPipeline p2gComputePipeline;
 	VkPipeline registerparticlesComputePipeline;
+	VkPipeline eraseparticlesComputePipeline;
 
 	VkSwapchainKHR swapChain;
 	std::vector<VkImage> swapChainImages;
@@ -1701,6 +1702,7 @@ private:
 		auto clearhistogramCode = readFile("../shaders/clearhistogram.comp.spv");
 		auto p2gCode = readFile("../shaders/p2g.comp.spv");
 		auto registerparticlesCode = readFile("../shaders/registerparticles.comp.spv");
+		auto eraseparticlesCode = readFile("../shaders/eraseparticles.comp.spv");
 
 		std::vector<VkShaderModule> shaderModules =
 		{
@@ -1711,7 +1713,8 @@ private:
 			createShaderModule(indirectsetupCode),
 			createShaderModule(clearhistogramCode),
 			createShaderModule(p2gCode),
-			createShaderModule(registerparticlesCode)
+			createShaderModule(registerparticlesCode),
+			createShaderModule(eraseparticlesCode)
 		};
 
 		std::vector<VkPipelineShaderStageCreateInfo> stageInfos{};
@@ -1770,6 +1773,7 @@ private:
 		clearhistogramComputePipeline = pipelines[5];
 		p2gComputePipeline = pipelines[6];
 		registerparticlesComputePipeline = pipelines[7];
+		eraseparticlesComputePipeline = pipelines[8];
 
 		for (VkShaderModule& module : shaderModules)
 		{
@@ -1969,6 +1973,23 @@ private:
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 0, 1, &substepDescriptorSets[currentCompute], 0, nullptr);
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 2, 1, &binDescriptorSets[currentBin], 0, nullptr);
 
+			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 2)
+			{
+				toolsManager->setClean();
+
+				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, eraseparticlesComputePipeline);
+				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
+
+				vkCmdPipelineBarrier(commandBuffer,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+					0,
+					1, &computeToIndirectBarrier,
+					0, nullptr,
+					0, nullptr
+				);
+			}
+
 			// Dispatch indirectly using particle block mapping buffer and total blocks used
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, g2pComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 13);
@@ -2039,25 +2060,6 @@ private:
 				0, nullptr,
 				0, nullptr
 			);
-
-			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 2)
-			{
-				toolsManager->setClean();
-
-				uil::EraserToolData data = std::get<2>(toolsManager->currentTool->getGPUData());
-
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, );
-				vkCmdDispatch(commandBuffer, ..., ..., 1);
-
-				vkCmdPipelineBarrier(commandBuffer,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
-					0,
-					1, &computeToIndirectBarrier,
-					0, nullptr,
-					0, nullptr
-				);
-			}
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, clearhistogramComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 10);
@@ -2911,6 +2913,8 @@ private:
 		vkDestroyPipeline(device, clearhistogramComputePipeline, nullptr);
 		vkDestroyPipeline(device, p2gComputePipeline, nullptr);
 		vkDestroyPipeline(device, registerparticlesComputePipeline, nullptr);
+		vkDestroyPipeline(device, eraseparticlesComputePipeline, nullptr);
+
 		vkDestroyPipelineLayout(device, computePipelineLayout, nullptr);
 
 		vkDestroyRenderPass(device, renderPass, nullptr);

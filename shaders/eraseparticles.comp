@@ -7,69 +7,61 @@
 
 layout(set = 1, binding = BIND_EUBO) uniform EraserUBO
 {
-    ivec2 blockCoords;
+    vec2 cellPos;
     uint eraserShape;
     float eraserSize;
 } tubo;
-
-layout(set = 0, std430, binding = BIND_H) readonly buffer BlockHistogramSSBO
-{
-	uint histogram[];
-};
-
-layout(set = 0, std430, binding = BIND_BO) readonly buffer BlockBinOffsetsSSBOIn
-{
-    uint binOffsets[];
-};
 
 layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
 {
 	Bin bins[];
 };
 
-layout(set = 0, std430, binding = BIND_CO) readonly buffer CellOffsetSSBOIn
+bool inCircle(vec2 pos, vec2 circlePos, float radius)
 {
-	uint cellOffset[];
-};
+    vec2 difference = circlePos - pos;
+    return dot(difference, difference) - radius * radius <= 0;
+}
 
-layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffsetSSBOIn
+bool inSquare(vec2 pos, vec2 boxPos, float sideLength)
 {
-	uint particleBlockOffset[];
-};
+    vec2 min = boxPos - sideLength;
+    vec2 max = boxPos + sideLength;
 
-#define G2 (G * G)
-#define GBlockDimensions (G + 2 + 2)
-#define GBlock (GBlockDimensions * GBlockDimensions)
+    if (pos.x >= boxPos.x - sideLength && pos.x <= boxPos.x + sideLength &&
+        pos.y >= boxPos.y - sideLength && pos.y <= boxPos.y + sideLength)
+        return true;
 
-// workgroup x and y determine offset
-layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+    return false;
+}
 
-// new tool ubo. Dispatch with a position (lower left) and with range of blocks to check in the x and y
+layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 
+// Maybe let it iterate over all particles so we can do line erases
 void main()
 {
-	ivec2 blockCoords = tubo.blockCoords + ivec2(gl_WorkGroupID.x, gl_WorkGroupID.y);
+	uint pIndex = gl_LocalInvocationID.x;
+    uint bIndex = gl_WorkGroupID.x;
+    uint particleCount = bins[bIndex].particleCount;
 
-    if (blockCoords.x < 0 || blockCoords.y < 0 || blockCoords.x >= pubo.particleBlockDimensions || blockCoords.y >= pubo.particleBlockDimensions)
+    if (pIndex >= particleCount)
         return;
 
-    uint cellInstance = gl_LocalInvocationID.x >> 3;
+    vec2 particlePos = bins[bIndex].position[pIndex];
+    bool erased;
 
-    uint blockX = cellInstance & 3u;
-    uint blockY = cellInstance >> 2;
-    uint cellInBlock = blockX + blockY * G;
-
-    uint cellX = (blockCoords.x << 2) + blockX;
-    uint cellY = (blockCoords.y << 2) + blockY;
-
-    uvec2 cellCoords = uvec2(cellX, cellY);
-
-    uint particleInstance = gl_LocalInvocationID.x & 7u;
-
-    uint cellIndex = partialMorton(cellX, cellY);
-
-    for (int i = 0; i < particleCount; i+=8)
+    switch (tubo.eraserShape)
     {
-        
+        case 0:
+            erased = inCircle(particlePos, tubo.cellPos, tubo.eraserSize);
+            break;
+        case 1:
+            erased = inSquare(particlePos, tubo.cellPos, tubo.eraserSize * 2.0);
+            break;
+    }
+
+    if (erased)
+    {
+        bins[bIndex].mass[pIndex] = 0.0;
     }
 }

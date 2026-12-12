@@ -141,20 +141,6 @@ vec3 hash32(uvec2 q)
 	return vec3(n) * 2.328306437080797e-10;
 }
 
-
-vec2 circleDistribution(vec2 random, float radius)
-{
-    const float pi2 = 6.2831854820251465;
-    float r = radius * sqrt(random.x);
-	float angle = random.y * pi2;
-    return vec2(cos(angle), sin(angle)) * r;
-}
-
-vec2 squareDistribution(vec2 random, float radius)
-{
-    return (random - 0.5) * radius;
-}
-
 vec3 qw(float x)
 {
     float a = x + 1.5;

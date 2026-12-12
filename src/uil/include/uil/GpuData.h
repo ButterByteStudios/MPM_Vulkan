@@ -20,7 +20,7 @@ namespace uil
 
 	struct EraserToolData
 	{
-		glm::ivec2 blockCoords = glm::ivec2(0.0);
+		glm::vec2 cellPos = glm::vec2(0.0);
 		uint32_t eraserShape = 0;
 		float eraserSize;
 	};
