@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cstdint>
 #include <string>
 #include <functional>
@@ -80,10 +82,10 @@ namespace uil
 		bool renderInstance(uint32_t& uiId, std::vector<MaterialType>& materialTypes, std::vector<std::string>& typeNames);
 
 		Material mat;
+		std::string name;
 	private:
 		char buf[255]{};
 		uint32_t id;
-		std::string name;
 	};
 
 	class MaterialsManager

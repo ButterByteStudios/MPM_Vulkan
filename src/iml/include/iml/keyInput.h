@@ -1,3 +1,5 @@
+#pragma once
+
 #include <glfw/glfw3.h>
 #include <vector>
 #include <map>

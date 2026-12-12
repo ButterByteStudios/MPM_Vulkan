@@ -1,6 +1,7 @@
 #pragma once
 
 #include <uil/MaterialsMenu.h>
+#include <uil/ToolsMenu.h>
 #include <uil/UIStyle.h>
 
 namespace uil
@@ -12,21 +13,14 @@ namespace uil
 		Materials
 	};
 
-	class ToolsMenu
-	{
-
-	};
-
 	class UIManager
 	{
 	public:
-		UIManager(MaterialsManager& materialsManager);
+		UIManager(MaterialsManager* materialsManager, ToolsManager* toolsManager);
 
 		void render();
 
 		void renderHome();
-
-		void toggleExpanded();
 
 		void togglePage(MenuPage page);
 
@@ -39,5 +33,6 @@ namespace uil
 		float extraWidth = 0;
 
 		MaterialsMenu materialsMenu;
+		ToolsMenu toolsMenu;
 	};
 }

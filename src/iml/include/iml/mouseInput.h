@@ -1,24 +1,37 @@
+#pragma once
+
 #include <glfw/glfw3.h>
 #include <vector>
 #include <map>
 
 namespace iml
 {
+	struct MouseState
+	{
+		bool isDown = false;
+		bool wasPressed = false;
+		bool wasReleased = false;
+	};
+
 	class MouseInput
 	{
 	public:
 		MouseInput(std::vector<int> buttonsToMonitor);
 		~MouseInput();
 
-		bool getIsButtonDown(int button);
+		bool isButtonDown(int button);
+
+		bool wasButtonPressed(int key);
+
+		bool wasButtonReleased(int key);
 
 		bool getIsEnabled() { return isEnabled; }
 		void setIsEnabled(bool value) { isEnabled = value; }
 
 	private:
-		void setIsButtonDown(int button, bool isDown);
+		void setButtonState(int button, int action);
 
-		std::map<int, bool> buttons;
+		std::map<int, MouseState> buttons;
 		bool isEnabled;
 
 	public:

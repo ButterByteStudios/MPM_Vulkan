@@ -2,11 +2,10 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
 #include <uil/UIManager.h>
-#include <uil/UIStyle.h>
 
 namespace uil
 {
-    UIManager::UIManager(MaterialsManager& materialsManager) : materialsMenu(MaterialsMenu(materialsManager))
+    UIManager::UIManager(MaterialsManager* materialsManager, ToolsManager* toolsManager) : materialsMenu(MaterialsMenu(materialsManager)), toolsMenu(ToolsMenu(toolsManager))
     { }
 
     UIStyle& uil::UIManager::getStyle()
@@ -101,6 +100,9 @@ namespace uil
             {
             case MenuPage::Materials:
                 materialsMenu.render(style, ImVec2(displaySize.x - style.sidebarWidth - style.materialsWidth, 0));
+                break;
+            case MenuPage::Tools:
+                toolsMenu.render(style, ImVec2(displaySize.x - style.sidebarWidth - style.toolsWidth, 0));
                 break;
             }
         }

@@ -11,7 +11,7 @@
 
 namespace uil
 {
-    MaterialsMenu::MaterialsMenu(MaterialsManager& manager) : manager(manager)
+    MaterialsMenu::MaterialsMenu(MaterialsManager* manager) : manager(manager)
     { }
 
     void MaterialsMenu::render(UIStyle& style, ImVec2 position)
@@ -35,16 +35,16 @@ namespace uil
 
         ImGui::SetCursorPos(ImVec2(style.outerPadding, style.outerPadding));
 
-        if (ImGui::BeginListBox("##00", ImVec2(style.materialsWidth - style.outerPadding * 2, displaySize.y - style.outerPadding * 2)))
+        if (ImGui::BeginListBox("##00", ImVec2(style.materialsWidth - style.outerPadding * 2, displaySize.y - style.outerPadding * 4 - 20))) // change 20 to a style button height
         {
-            for (int n = 0; n < static_cast<uint32_t>(manager.items.size()); n++)
+            for (int n = 0; n < static_cast<uint32_t>(manager->items.size()); n++)
             {
                 ImGui::PushID(uiId);
                 uiId++;
 
-                if (manager.items[n].renderInstance(uiId, manager.materialTypes, manager.typeNames))
+                if (manager->items[n].renderInstance(uiId, manager->materialTypes, manager->typeNames))
                 {
-                    manager.updateMaterialLayout(n);
+                    manager->updateMaterialLayout(n);
                 }
 
                 ImGui::PopID();
@@ -53,9 +53,9 @@ namespace uil
             ImGui::EndListBox();
         }
 
-        if (static_cast<uint32_t>(manager.items.size()) < manager.maxMaterialCount && ImGui::Button("Add"))
+        if (static_cast<uint32_t>(manager->items.size()) < manager->maxMaterialCount && ImGui::Button("Add"))
         {
-            manager.createMaterial(0);
+            manager->createMaterial(0);
         }
 
         //ImGui::SameLine();

@@ -94,14 +94,15 @@ struct alignas(8) CameraUBO
 
 struct alignas(8) ToolUBO
 {
-	glm::vec2 pos;
-	glm::vec2 previousPos;
-	float toolSize;
-	uint32_t toolShape;
-	uint32_t particleCount;
-	uint32_t stepCount;
-	float mass;
-	uint32_t materialId;
+	glm::vec2 pos = glm::vec2(0.0);
+	glm::vec2 previousPos = glm::vec2(0.0);
+	float brushSize = 0;
+	uint32_t brushShape = 0;
+	uint32_t particleCount = 0;
+	uint32_t seed = 0;
+	float mass = 0;
+	uint32_t materialId = 0;
+	float hardening;
 };
 
 struct IndirectDispatchData
@@ -290,6 +291,7 @@ private:
 	std::vector<VkSemaphore> computeFinishedSemaphores;
 	std::vector<VkFence> computeInFlightFences;
 
+	std::optional<uil::ToolsManager> toolsManager;
 	std::optional<uil::MaterialsManager> materialsManager;
 	std::optional<uil::UIManager> uiManager;
 
@@ -321,7 +323,7 @@ private:
 	std::vector<val::AllocatedBuffer> cameraBuffers;
 	std::vector<val::AllocatedBuffer> toolBuffers;
 
-	uint32_t dimensions = 1 << 11;
+	uint32_t dimensions = 1 << 9;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -346,7 +348,7 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 32.0f / dimensions;
+	float dx = 8.0f / dimensions;
 	float dt = 0.00001f;
 	uint32_t substeps = 15;
 	glm::vec2 cameraPos = glm::vec2(0.0);
@@ -356,7 +358,6 @@ private:
 	// Add tool demo
 	bool addParticles = false;
 	uint32_t particleCount = 0;
-	uint32_t addParticleDensity = 150;
 	uint32_t addedParticleCount = 0;
 
 	void mainLoop()
@@ -552,7 +553,6 @@ private:
 	void initGui()
 	{
 		materialsManager.emplace(uil::MaterialsManager(MAX_MATERIAL_COUNT));
-		uiManager.emplace(uil::UIManager(materialsManager.value()));
 
 		std::vector<uil::InputData> neoHookeanInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
@@ -607,6 +607,9 @@ private:
 		materialsManager->createMaterial(0);
 		materialsManager->createMaterial(1);
 		materialsManager->createMaterial(2);
+
+		toolsManager.emplace(&materialsManager.value());
+		uiManager.emplace(uil::UIManager(&materialsManager.value(), &toolsManager.value()));
 	}
 
 	void createInstance()
@@ -701,7 +704,7 @@ private:
 
 		if (!io.WantCaptureMouse)
 		{
-			glm::vec2 deltaMouse = mouseInput.getIsButtonDown(GLFW_MOUSE_BUTTON_RIGHT) ? mousePos - lastMousePos : glm::vec2(0);
+			glm::vec2 deltaMouse = mouseInput.isButtonDown(GLFW_MOUSE_BUTTON_RIGHT) ? mousePos - lastMousePos : glm::vec2(0);
 
 			int width, height;
 			glfwGetFramebufferSize(window, &width, &height);
@@ -714,9 +717,14 @@ private:
 
 			cameraPos -= deltaMouse * sensitivity / zoom;
 
-			if (mouseInput.getIsButtonDown(GLFW_MOUSE_BUTTON_LEFT))
+			if (mouseInput.wasButtonPressed(GLFW_MOUSE_BUTTON_LEFT))
 			{
-				addParticles = true;
+				toolsManager->initializeTool();
+			}
+
+			if (mouseInput.isButtonDown(GLFW_MOUSE_BUTTON_LEFT))
+			{
+				toolsManager->handleInput(cellspaceMousePos);
 			}
 		}
 
@@ -849,42 +857,18 @@ private:
 
 		memcpy(cameraBuffers[currentImage].mapped, &cUBO, sizeof(cUBO));
 
-		ToolUBO tUBO{};
-		tUBO.toolSize = 3.0f;
+		if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 1)
+		{
+			uil::BrushToolData data = std::get<1>(toolsManager->currentTool->getGPUData());
 
-		glm::vec2 pos = glm::clamp(cellspaceMousePos, 4.0f + tUBO.toolSize, static_cast<float>(dimensions) - 4.0f - tUBO.toolSize);
-		glm::vec2 previousPos = glm::clamp(lastCellspaceMousePos, 4.0f + tUBO.toolSize, static_cast<float>(dimensions) - 4.0f - tUBO.toolSize);
+			memcpy(toolBuffers[currentImage].mapped, &data, sizeof(data));
+		}
+		else
+		{
+			uil::BrushToolData data{};
 
-		//if (pos != cellspaceMousePos || previousPos != lastCellspaceMousePos)
-		//	addParticles = false;
-
-		float distance = glm::length(pos - previousPos);
-
-		tUBO.pos = pos;
-		tUBO.previousPos = previousPos;
-		tUBO.toolShape = 0;
-		int particlesLeft = static_cast<int>(MAX_PARTICLE_COUNT) - (static_cast<int>(particleCount));
-		float brushArea = tUBO.toolSize * tUBO.toolSize;
-		float diameter = 2.0f * tUBO.toolSize;
-		float rectangleArea = diameter * distance;
-		float particleScale = (rectangleArea) / brushArea;
-		//if (distance / static_cast<float>(dimensions) < 0.00001f)
-		//	particleScale = 0.2f;
-
-		uint32_t maxAddedParticles = static_cast<uint32_t>(static_cast<float>(addParticleDensity) * particleScale);
-		addedParticleCount = particlesLeft < maxAddedParticles ? particlesLeft : maxAddedParticles;
-
-		if (addedParticleCount == 0)
-			addParticles = false;
-		else if (addParticles)
-			particleCount += addedParticleCount;
-
-		tUBO.particleCount = addedParticleCount;
-		tUBO.stepCount = stepCount;
-		tUBO.mass = 1;
-		tUBO.materialId = 0;
-
-		memcpy(toolBuffers[currentImage].mapped, &tUBO, sizeof(tUBO));
+			memcpy(toolBuffers[currentImage].mapped, &data, sizeof(data));
+		}
 	}
 
 	std::vector<const char*> getRequiredExtensions()
@@ -1987,13 +1971,15 @@ private:
 				0, nullptr
 			);
 
-			if (addParticles)
+			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 1)
 			{
-				addParticles = false;
+				toolsManager->setClean();
+
+			 	uil::BrushToolData data = std::get<1>(toolsManager->currentTool->getGPUData());
 
 				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, registerparticlesComputePipeline);
-				vkCmdDispatch(commandBuffer, ceilIntDivision(addedParticleCount, BIN_SIZE), 1, 1);
-				
+				vkCmdDispatch(commandBuffer, ceilIntDivision(data.particleCount, BIN_SIZE), 1, 1);
+
 				vkCmdPipelineBarrier(commandBuffer,
 					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,

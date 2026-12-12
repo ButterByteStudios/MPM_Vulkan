@@ -14,7 +14,7 @@ namespace iml
 	{
 		for (int button : buttonsToMonitor)
 		{
-			buttons[button] = false;
+			buttons[button] = MouseState();
 		}
 
 		MouseInput::instances.push_back(this);
@@ -34,31 +34,82 @@ namespace iml
 
 	void MouseInput::clearFrameValues()
 	{
+		for (MouseInput* instance : instances)
+		{
+			MouseInput& input = *instance;
+			for (auto& [key, state] : input.buttons)
+			{
+				state.wasPressed = false;
+				state.wasReleased = false;
+			}
+		}
+
 		MouseInput::scrollDX = 0;
 		MouseInput::scrollDY = 0;
 	}
 
-	bool MouseInput::getIsButtonDown(int button)
+	bool MouseInput::isButtonDown(int button)
 	{
 		bool result = false;
 		if (isEnabled)
 		{
-			std::map<int, bool>::iterator it = buttons.find(button);
-			if (it != buttons.end())
-			{
-				result = buttons[button];
-			}
+			std::map<int, MouseState>::iterator it = buttons.find(button);
+			if (it == buttons.end())
+				return false;
+
+			result = it->second.isDown;
 		}
 
 		return result;
 	}
 
-	void MouseInput::setIsButtonDown(int key, bool isDown)
+	bool MouseInput::wasButtonPressed(int key)
 	{
-		std::map<int, bool>::iterator it = buttons.find(key);
-		if (it != buttons.end())
+		bool result = false;
+		if (isEnabled)
 		{
-			buttons[key] = isDown;
+			std::map<int, MouseState>::iterator it = buttons.find(key);
+			if (it == buttons.end())
+				return false;
+
+			result = it->second.wasPressed;
+		}
+
+		return result;
+	}
+
+	bool MouseInput::wasButtonReleased(int key)
+	{
+		bool result = false;
+		if (isEnabled)
+		{
+			std::map<int, MouseState>::iterator it = buttons.find(key);
+			if (it == buttons.end())
+				return false;
+
+			result = it->second.wasReleased;
+		}
+
+		return result;
+	}
+
+	void MouseInput::setButtonState(int key, int action)
+	{
+		std::map<int, MouseState>::iterator it = buttons.find(key);
+		if (it == buttons.end())
+			return;
+
+		MouseState& state = it->second;
+
+		if (action == GLFW_RELEASE && state.isDown)
+		{
+			state.wasReleased = true;
+			state.isDown = false;
+		}
+		if (action == GLFW_PRESS && !state.isDown)
+		{
+			state.wasPressed = true;
+			state.isDown = true;
 		}
 	}
 
@@ -66,7 +117,7 @@ namespace iml
 	{
 		for (MouseInput* mouseInput : instances)
 		{
-			mouseInput->setIsButtonDown(button, action != GLFW_RELEASE);
+			mouseInput->setButtonState(button, action);
 		}
 	}
 

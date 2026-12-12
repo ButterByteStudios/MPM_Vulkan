@@ -10,7 +10,7 @@ namespace uil
 
 		float materialsWidth = 400;
 		float textWidth = 100;
-		float toolsWidth = 200;
+		float toolsWidth = 400;
 
 		float interPadding = 5;
 		float outerPadding = 10;

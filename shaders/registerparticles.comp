@@ -6,14 +6,15 @@
 
 layout(set = 1, binding = BIND_TUBO) uniform ToolUBO
 {
-	vec2 pos;
+    vec2 pos;
     vec2 previousPos;
-	float toolSize;
-	uint toolShape;
-	uint particleCount;
-	uint stepCount;
-	float mass;
-	uint materialId;
+    float brushSize;
+    uint brushShape;
+    uint particleCount;
+    uint seed;
+    float mass;
+    uint materialId;
+    float hardening;
 } tubo;
 
 layout(set = 0, std430, binding = BIND_H) writeonly buffer BlockHistogramSSBOOut
@@ -93,14 +94,14 @@ void main()
         return;
 
     // Calculate particle positions uniformly and randomly in the brush
-    vec2 random = hash22(uvec2(id, tubo.stepCount));
+    vec2 random = hash22(uvec2(id, tubo.seed));
 
     vec2 cellPosition = mix(tubo.previousPos, tubo.pos, float(id + 1) / float(tubo.particleCount));
 
-    switch (tubo.toolShape)
+    switch (tubo.brushShape)
     {
         case CIRCLE:
-            cellPosition += circleDistribution(random, tubo.toolSize);
+            cellPosition += circleDistribution(random, tubo.brushSize);
             break;
         case SQUARE:
             break;
@@ -116,7 +117,7 @@ void main()
 	bins[bIndex].momentum[pIndex] = vec2(0.0);
     bins[bIndex].position[pIndex] = cellPosition;
     bins[bIndex].mass[pIndex] = tubo.mass;
-    bins[bIndex].hardening[pIndex] = 0; // make tool parameter probs
+    bins[bIndex].hardening[pIndex] = tubo.hardening;
 	bins[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(coords.x - 1u, coords.y - 1u)], 1);
     bins[bIndex].materialId[pIndex] = tubo.materialId;
 

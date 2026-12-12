@@ -6,7 +6,7 @@ add_library(uil STATIC
 	"src/Tools/ToolsManager.cpp"
 	
 	"src/Tools/BrushTool.cpp"
- "include/uil/Tool.h")
+ "include/uil/Tool.h" "src/Tools/EmptyTool.cpp")
 
 target_include_directories(uil
 	PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -16,4 +16,6 @@ target_link_libraries(uil
 	PRIVATE
 	Vulkan::Vulkan
 	imgui
+	iml
+	glm
 )
