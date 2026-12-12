@@ -65,6 +65,7 @@ namespace uil
 		float hardening = 0;
 		MaterialsManager* materialsManager;
 		bool enabled = false;
+		bool continuousDraw = false;
 
 		static constexpr const char* brushShapes[] = { "Disk", "Box" };
 	};

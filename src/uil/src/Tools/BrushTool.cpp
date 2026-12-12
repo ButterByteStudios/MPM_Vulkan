@@ -39,6 +39,9 @@ namespace uil
         float rectangleArea = diameter * distance;
         float areaFactor = (rectangleArea) / brushArea; // Maybe add hold to draw which adds brusharea to rectangle area
 
+        if (continuousDraw)
+            areaFactor += 1;
+
         float realArea = rectangleArea + brushArea;
         uint32_t particleCount = static_cast<uint32_t>(static_cast<float>(particleDensity) * brushArea * areaFactor);
 
@@ -137,16 +140,18 @@ namespace uil
                 ImGui::EndCombo();
             }
 
-            changed |= ImGui::InputFloat("Brush size", &brushSize, 1.0f, 100.0f, "%.3f", 0);
+            changed |= ImGui::InputFloat("Brush size", &brushSize, 0.5f, 2.0f, "%.3f", 0);
                 
-            if (ImGui::InputInt("PPC", &particleDensity, 1.0f, 100.0f, 0))
+            if (ImGui::InputInt("PPC", &particleDensity, 1.0f, 2.0f, 0))
             {
                 changed = true;
                 if (particleDensity < 1)
                     particleDensity = 1;
             }
 
-            changed |= ImGui::InputFloat("Hardening", &hardening, 1.0f, 100.0f, "%.3f", 0);
+            changed |= ImGui::InputFloat("Hardening", &hardening, 0.01f, 0.1f, "%.3f", 0);
+
+            changed |= ImGui::Checkbox("Continuous draw", &continuousDraw);
             
             ImGui::TreePop();
         }

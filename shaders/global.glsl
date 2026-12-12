@@ -149,6 +149,11 @@ vec2 circleDistribution(vec2 random, float radius)
     return vec2(cos(angle), sin(angle)) * r;
 }
 
+vec2 squareDistribution(vec2 random, float radius)
+{
+    return (random - 0.5) * radius;
+}
+
 vec3 qw(float x)
 {
     float a = x + 1.5;
