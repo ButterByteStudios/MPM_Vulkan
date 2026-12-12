@@ -1,0 +1,75 @@
+#version 450
+
+#extension GL_EXT_shader_atomic_float: enable
+#extension GL_ARB_shading_language_include: enable
+#include "global.glsl"
+#include "constitutiveModels.glsl"
+
+layout(set = 1, binding = BIND_EUBO) uniform EraserUBO
+{
+    ivec2 blockCoords;
+    uint eraserShape;
+    float eraserSize;
+} tubo;
+
+layout(set = 0, std430, binding = BIND_H) readonly buffer BlockHistogramSSBO
+{
+	uint histogram[];
+};
+
+layout(set = 0, std430, binding = BIND_BO) readonly buffer BlockBinOffsetsSSBOIn
+{
+    uint binOffsets[];
+};
+
+layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
+{
+	Bin bins[];
+};
+
+layout(set = 0, std430, binding = BIND_CO) readonly buffer CellOffsetSSBOIn
+{
+	uint cellOffset[];
+};
+
+layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffsetSSBOIn
+{
+	uint particleBlockOffset[];
+};
+
+#define G2 (G * G)
+#define GBlockDimensions (G + 2 + 2)
+#define GBlock (GBlockDimensions * GBlockDimensions)
+
+// workgroup x and y determine offset
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+// new tool ubo. Dispatch with a position (lower left) and with range of blocks to check in the x and y
+
+void main()
+{
+	ivec2 blockCoords = tubo.blockCoords + ivec2(gl_WorkGroupID.x, gl_WorkGroupID.y);
+
+    if (blockCoords.x < 0 || blockCoords.y < 0 || blockCoords.x >= pubo.particleBlockDimensions || blockCoords.y >= pubo.particleBlockDimensions)
+        return;
+
+    uint cellInstance = gl_LocalInvocationID.x >> 3;
+
+    uint blockX = cellInstance & 3u;
+    uint blockY = cellInstance >> 2;
+    uint cellInBlock = blockX + blockY * G;
+
+    uint cellX = (blockCoords.x << 2) + blockX;
+    uint cellY = (blockCoords.y << 2) + blockY;
+
+    uvec2 cellCoords = uvec2(cellX, cellY);
+
+    uint particleInstance = gl_LocalInvocationID.x & 7u;
+
+    uint cellIndex = partialMorton(cellX, cellY);
+
+    for (int i = 0; i < particleCount; i+=8)
+    {
+        
+    }
+}

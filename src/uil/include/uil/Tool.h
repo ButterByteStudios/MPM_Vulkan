@@ -69,4 +69,25 @@ namespace uil
 
 		static constexpr const char* brushShapes[] = { "Disk", "Box" };
 	};
+
+	class EraserTool : public Tool
+	{
+	public:
+		EraserTool();
+
+		void enable() override;
+		void disable() override;
+
+		void handleInput(glm::vec2 cellPos) override;
+
+		ToolGPUData getGPUData() override;
+
+		bool render() override;
+
+	private:
+		float eraserSize = 4;
+		uint32_t eraserShape = 0;
+
+		static constexpr const char* eraserShapes[] = { "Disk", "Box" };
+	};
 }

@@ -176,7 +176,7 @@ void main()
 		uint binIndex = baseBin + binInBlock;
 
 		uint binParticleCount = bins[binIndex].particleCount;
-		if (pIndex < binParticleCount)
+		if (pIndex < binParticleCount && bins[binIndex].mass[pIndex] > 0)
 		{
 			vec2 cellPosition = bins[binIndex].position[pIndex];
 			float mass = bins[binIndex].mass[pIndex];

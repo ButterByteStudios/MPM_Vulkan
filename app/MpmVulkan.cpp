@@ -92,19 +92,6 @@ struct alignas(8) CameraUBO
 	float zoom;
 };
 
-struct alignas(8) ToolUBO
-{
-	glm::vec2 pos = glm::vec2(0.0);
-	glm::vec2 previousPos = glm::vec2(0.0);
-	float brushSize = 0;
-	uint32_t brushShape = 0;
-	uint32_t particleCount = 0;
-	uint32_t seed = 0;
-	float mass = 0;
-	uint32_t materialId = 0;
-	float hardening;
-};
-
 struct IndirectDispatchData
 {
 	uint32_t dispatchX;
@@ -321,7 +308,8 @@ private:
 
 	std::vector<val::AllocatedBuffer> parameterBuffers;
 	std::vector<val::AllocatedBuffer> cameraBuffers;
-	std::vector<val::AllocatedBuffer> toolBuffers;
+	std::vector<val::AllocatedBuffer> brushBuffers;
+	std::vector<val::AllocatedBuffer> eraserBuffers;
 
 	uint32_t dimensions = 1 << 9;
 	uint32_t nodeCount = dimensions * dimensions;
@@ -857,17 +845,25 @@ private:
 
 		memcpy(cameraBuffers[currentImage].mapped, &cUBO, sizeof(cUBO));
 
-		if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 1)
+		size_t toolIndex = toolsManager->currentTool->getGPUData().index();
+		if (toolsManager->isDirty() && toolIndex == 1)
 		{
 			uil::BrushToolData data = std::get<1>(toolsManager->currentTool->getGPUData());
 
-			memcpy(toolBuffers[currentImage].mapped, &data, sizeof(data));
+			memcpy(brushBuffers[currentImage].mapped, &data, sizeof(data));
 		}
 		else
 		{
 			uil::BrushToolData data{};
 
-			memcpy(toolBuffers[currentImage].mapped, &data, sizeof(data));
+			memcpy(brushBuffers[currentImage].mapped, &data, sizeof(data));
+		}
+
+		if (toolsManager->isDirty() && toolIndex == 2)
+		{
+			uil::EraserToolData data = std::get<2>(toolsManager->currentTool->getGPUData());
+
+			memcpy(eraserBuffers[currentImage].mapped, &data, sizeof(data));
 		}
 	}
 
@@ -1627,14 +1623,15 @@ private:
 
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> frameSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2.0f / 2.0f }
+			{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3.0f / 3.0f }
 		};
 		
-		frameComputeDescriptorAllocator.initPool(device, 2 * MAX_FRAMES_IN_FLIGHT, frameSizes);
+		frameComputeDescriptorAllocator.initPool(device, 3 * MAX_FRAMES_IN_FLIGHT, frameSizes);
 
 		dsl::DescriptorLayoutBuilder frameBuilder{};
 		frameBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // PUBO
-		frameBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // TUBO
+		frameBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // BUBO
+		frameBuilder.addBinding(2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // EUBO
 
 		frameBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, frameComputeDescriptorSetLayout);
 
@@ -1646,7 +1643,7 @@ private:
 		for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 2> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 3> descriptorWrites{};
 
 			VkDescriptorBufferInfo parameterUniformBufferInfo{};
 			parameterUniformBufferInfo.buffer = parameterBuffers[i].buffer;
@@ -1662,10 +1659,10 @@ private:
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &parameterUniformBufferInfo;
 
-			VkDescriptorBufferInfo toolUniformBufferInfo{};
-			toolUniformBufferInfo.buffer = toolBuffers[i].buffer;
-			toolUniformBufferInfo.offset = 0;
-			toolUniformBufferInfo.range = sizeof(ToolUBO);
+			VkDescriptorBufferInfo brushUniformBufferInfo{};
+			brushUniformBufferInfo.buffer = brushBuffers[i].buffer;
+			brushUniformBufferInfo.offset = 0;
+			brushUniformBufferInfo.range = sizeof(uil::BrushToolData);
 
 			binding = 1;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1674,7 +1671,21 @@ private:
 			descriptorWrites[binding].dstArrayElement = 0;
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &toolUniformBufferInfo;
+			descriptorWrites[binding].pBufferInfo = &brushUniformBufferInfo;
+
+			VkDescriptorBufferInfo eraserUniformBufferInfo{};
+			eraserUniformBufferInfo.buffer = eraserBuffers[i].buffer;
+			eraserUniformBufferInfo.offset = 0;
+			eraserUniformBufferInfo.range = sizeof(uil::EraserToolData);
+
+			binding = 2;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = frameDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &eraserUniformBufferInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -2028,6 +2039,25 @@ private:
 				0, nullptr,
 				0, nullptr
 			);
+
+			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 2)
+			{
+				toolsManager->setClean();
+
+				uil::EraserToolData data = std::get<2>(toolsManager->currentTool->getGPUData());
+
+				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, );
+				vkCmdDispatch(commandBuffer, ..., ..., 1);
+
+				vkCmdPipelineBarrier(commandBuffer,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+					0,
+					1, &computeToIndirectBarrier,
+					0, nullptr,
+					0, nullptr
+				);
+			}
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, clearhistogramComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 10);
@@ -2496,7 +2526,9 @@ private:
 
 		cameraBuffers.resize(MAX_FRAMES_IN_FLIGHT);
 
-		toolBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+		brushBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+
+		eraserBuffers.resize(MAX_FRAMES_IN_FLIGHT);
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
@@ -2512,8 +2544,14 @@ private:
 				val::BufferLifetime::Dynamic
 				});
 
-			toolBuffers[i] = bufferAllocator.create({
-				sizeof(ToolUBO),
+			brushBuffers[i] = bufferAllocator.create({
+				sizeof(uil::BrushToolData),
+				val::BufferUsage::Uniform,
+				val::BufferLifetime::Dynamic
+				});
+
+			eraserBuffers[i] = bufferAllocator.create({
+				sizeof(uil::EraserToolData),
 				val::BufferUsage::Uniform,
 				val::BufferLifetime::Dynamic
 				});
@@ -2881,7 +2919,8 @@ private:
 		{
 			parameterBuffers[i].dispose();
 			cameraBuffers[i].dispose();
-			toolBuffers[i].dispose();
+			brushBuffers[i].dispose();
+			eraserBuffers[i].dispose();
 		}
 
 		ImGui_ImplVulkan_Shutdown();

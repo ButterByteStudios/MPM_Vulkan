@@ -30,7 +30,7 @@ namespace uil
         {
             if (ImGui::BeginCombo("##Tool type", toolTypes[selectedTool]))
             {
-                for (size_t i = 0; i < 2; i++)
+                for (size_t i = 0; i < 3; i++)
                 {
                     bool isSelected = (selectedTool == i);
 
@@ -50,8 +50,8 @@ namespace uil
                 ImGui::EndCombo();
             }
 
-            if (selectedTool != 0 && manager->currentTool->render())
-                manager->setDirty();
+            if (selectedTool != 0)
+                manager->currentTool->render();
 
             ImGui::EndListBox();
         }

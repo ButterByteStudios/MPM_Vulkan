@@ -40,7 +40,7 @@ void main()
 	uint bIndex = gl_WorkGroupID.x;
 	uint currentPIndex = gl_LocalInvocationID.x;
 
-	if (currentPIndex >= binsIn[bIndex].particleCount)
+	if (currentPIndex >= binsIn[bIndex].particleCount || binsIn[bIndex].mass[currentPIndex] <= 0.0)
 	{
 		return;
 	}

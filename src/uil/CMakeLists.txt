@@ -6,7 +6,7 @@ add_library(uil STATIC
 	"src/Tools/ToolsManager.cpp"
 	
 	"src/Tools/BrushTool.cpp"
- "include/uil/Tool.h" "src/Tools/EmptyTool.cpp")
+ "include/uil/Tool.h" "src/Tools/EmptyTool.cpp" "src/Tools/EraserTool.cpp")
 
 target_include_directories(uil
 	PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include

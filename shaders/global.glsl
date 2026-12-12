@@ -13,7 +13,8 @@
 
 
 #define BIND_PUBO (0)
-#define BIND_TUBO (1)
+#define BIND_BUBO (1)
+#define BIND_EUBO (2)
 
 #define BIND_BR (0)
 #define BIND_BW (1)

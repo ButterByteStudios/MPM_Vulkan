@@ -18,10 +18,12 @@ namespace uil
 		float hardening;
 	};
 
-	struct EraseToolData
+	struct EraserToolData
 	{
-
+		glm::ivec2 blockCoords = glm::ivec2(0.0);
+		uint32_t eraserShape = 0;
+		float eraserSize;
 	};
 
-	using ToolGPUData = std::variant<std::monostate, BrushToolData, EraseToolData>;
+	using ToolGPUData = std::variant<std::monostate, BrushToolData, EraserToolData>;
 }

@@ -17,6 +17,6 @@ namespace uil
 		ToolsManager* manager;
 		uint32_t selectedTool = 0;
 
-		static constexpr const char* toolTypes[] = { "None", "Brush" };
+		static constexpr const char* toolTypes[] = { "None", "Brush", "Eraser"};
 	};
 }

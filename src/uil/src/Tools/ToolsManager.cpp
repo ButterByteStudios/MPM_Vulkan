@@ -2,7 +2,7 @@
 
 namespace uil
 {
-	uil::ToolsManager::ToolsManager(MaterialsManager* materialsManager) : emptyTool(EmptyTool()), brushTool(BrushTool(materialsManager))
+	uil::ToolsManager::ToolsManager(MaterialsManager* materialsManager) : emptyTool(EmptyTool()), brushTool(BrushTool(materialsManager)), eraserTool(EraserTool())
 	{ 
 		currentTool = &emptyTool;
 	}
@@ -42,9 +42,13 @@ namespace uil
 			break;
 		case 1:
 			currentTool = &brushTool;
-			brushTool.enable();
+			break;
+		case 2:
+			currentTool = &eraserTool;
 			break;
 		}
+
+		currentTool->enable();
 	}
 
 	ToolGPUData uil::ToolsManager::getToolStruct()

@@ -80,82 +80,76 @@ namespace uil
         bool changed = false;
         uint32_t uiId = 0;
         
-        ImGui::PushID(uiId);
-        uiId++;
-        if (ImGui::TreeNode("Brush###00"))
+        ImGui::Spacing();
+
+        ImGui::Text("Material Type");
+        ImGui::SameLine();
+
+        if (ImGui::BeginCombo("##Material", materialsManager->items[materialId].name.c_str()))
         {
-            ImGui::Text("Material Type");
-            ImGui::SameLine();
-
-            if (ImGui::BeginCombo("##Material", materialsManager->items[materialId].name.c_str()))
+            for (size_t i = 0; i < materialsManager->items.size(); i++)
             {
-                for (size_t i = 0; i < materialsManager->items.size(); i++)
+                bool isSelected = (materialId == i);
+
+                ImGui::PushID(uiId);
+                uiId++;
+                if (ImGui::Selectable(materialsManager->items[i].name.c_str(), isSelected))
                 {
-                    bool isSelected = (materialId == i);
-
-                    ImGui::PushID(uiId);
-                    uiId++;
-                    if (ImGui::Selectable(materialsManager->items[i].name.c_str(), isSelected))
+                    if (materialId != i)
                     {
-                        if (materialId != i)
-                        {
-                            changed = true;
-                            materialId = i;
-                        }
+                        changed = true;
+                        materialId = i;
                     }
-
-                    ImGui::PopID();
-
-                    if (isSelected)
-                        ImGui::SetItemDefaultFocus();
                 }
-                ImGui::EndCombo();
+
+                ImGui::PopID();
+
+                if (isSelected)
+                    ImGui::SetItemDefaultFocus();
             }
-
-            ImGui::Text("Brush shape");
-            ImGui::SameLine();
-
-            if (ImGui::BeginCombo("##Brush shape", brushShapes[brushShape]))
-            {
-                for (size_t i = 0; i < 2; i++)
-                {
-                    bool isSelected = (brushShape == i);
-
-                    ImGui::PushID(uiId);
-                    uiId++;
-                    if (ImGui::Selectable(brushShapes[i], isSelected))
-                    {
-                        if (brushShape != i)
-                        {
-                            brushShape = i;
-                            changed = true;
-                        }
-                    }
-
-                    ImGui::PopID();
-
-                    if (isSelected)
-                        ImGui::SetItemDefaultFocus();
-                }
-                ImGui::EndCombo();
-            }
-
-            changed |= ImGui::InputFloat("Brush size", &brushSize, 0.5f, 2.0f, "%.3f", 0);
-                
-            if (ImGui::InputInt("PPC", &particleDensity, 1.0f, 2.0f, 0))
-            {
-                changed = true;
-                if (particleDensity < 1)
-                    particleDensity = 1;
-            }
-
-            changed |= ImGui::InputFloat("Hardening", &hardening, 0.01f, 0.1f, "%.3f", 0);
-
-            changed |= ImGui::Checkbox("Continuous draw", &continuousDraw);
-            
-            ImGui::TreePop();
+            ImGui::EndCombo();
         }
-        ImGui::PopID();
+
+        ImGui::Text("Brush shape");
+        ImGui::SameLine();
+
+        if (ImGui::BeginCombo("##Brush shape", brushShapes[brushShape]))
+        {
+            for (size_t i = 0; i < 2; i++)
+            {
+                bool isSelected = (brushShape == i);
+
+                ImGui::PushID(uiId);
+                uiId++;
+                if (ImGui::Selectable(brushShapes[i], isSelected))
+                {
+                    if (brushShape != i)
+                    {
+                        brushShape = i;
+                        changed = true;
+                    }
+                }
+
+                ImGui::PopID();
+
+                if (isSelected)
+                    ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+
+        changed |= ImGui::InputFloat("Brush size", &brushSize, 0.5f, 2.0f, "%.3f", 0);
+            
+        if (ImGui::InputInt("PPC", &particleDensity, 1.0f, 2.0f, 0))
+        {
+            changed = true;
+            if (particleDensity < 1)
+                particleDensity = 1;
+        }
+
+        changed |= ImGui::InputFloat("Hardening", &hardening, 0.01f, 0.1f, "%.3f", 0);
+
+        changed |= ImGui::Checkbox("Continuous draw", &continuousDraw);
         
         return changed;
     }
