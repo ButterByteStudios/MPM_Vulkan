@@ -24,9 +24,14 @@ layout(set = 0, std430, binding = BIND_BO) readonly buffer BlockBinOffsetsSSBOIn
     uint binOffsets[];
 };
 
-layout(set = 2, std430, binding = BIND_BW) readonly buffer BinSSBOIn
+layout(set = 3, std430, binding = BIND_BR) readonly buffer BinSSBOIn
 {
 	Bin bins[];
+};
+
+layout(set = 2, std430, binding = BIND_MW) buffer MapSSBOIn
+{
+	Map map[];
 };
 
 layout(set = 0, std430, binding = BIND_V) writeonly buffer GridVelocitySSBOOut
@@ -109,9 +114,13 @@ void main()
 
                 if (totalParticleIndex < particleCount + particleOffset)
                 {   
-                    uint bin = baseBin + (totalParticleIndex >> LOG2_BIN_SIZE);
+                    uint bIndex = baseBin + (totalParticleIndex >> LOG2_BIN_SIZE);
 
-                    vec2 d = cellCoords - bins[bin].position[pIndex];
+                    uint mapParticle = map[bIndex].map[pIndex];
+                    uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+                    uint mapPIndex = mapParticle & BIN_MASK;
+
+                    vec2 d = cellCoords - bins[mapBIndex].position[mapPIndex];
 
                     float uw;
                     float vw;
@@ -143,10 +152,10 @@ void main()
                     }
 
                     momentum = uw * vw *
-                        (bins[bin].affine[pIndex] * d * pubo.dx
-                        + bins[bin].momentum[pIndex]);
+                        (bins[mapBIndex].affine[mapPIndex] * d * pubo.dx
+                        + bins[mapBIndex].momentum[mapPIndex]);
 
-                    mass = uw * vw * bins[bin].mass[pIndex];
+                    mass = uw * vw * bins[mapBIndex].mass[mapPIndex];
                 }
 
                 m += mass;

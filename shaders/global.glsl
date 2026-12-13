@@ -17,10 +17,11 @@
 #define BIND_EUBO (2)
 #define BIND_IUBO (3)
 
+#define BIND_MR (0)
+#define BIND_MW (1)
+
 #define BIND_BR (0)
 #define BIND_BW (1)
-#define BIND_MR (2)
-#define BIND_MW (3)
 
 
 #define BIN_SIZE (64)

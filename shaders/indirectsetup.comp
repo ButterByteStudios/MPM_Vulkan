@@ -44,7 +44,6 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
     uint totalParticleBins;
     uint totalMapBins;
     uint nextTotalMapBins;
-    uint nextTotalParticleBins;
 };
 
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
@@ -59,6 +58,4 @@ void main()
 	nextTotalMapBins = 0;
 	particleX = 0;
 	gridX = 0;
-
-	totalParticleBins = nextTotalParticleBins;
 }

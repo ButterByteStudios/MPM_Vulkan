@@ -51,7 +51,6 @@ layout(set = 0, std430, binding = BIND_ID) buffer ScatterIndirectOut
     uint totalParticleBins;
     uint totalMapBins;
     uint nextTotalMapBins;
-    uint nextTotalParticleBins;
 };
 
 // Very very very bad subgroup occupation. Fix

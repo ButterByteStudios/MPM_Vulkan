@@ -12,7 +12,7 @@ layout(set = 1, binding = BIND_EUBO) uniform EraserUBO
     float eraserSize;
 } tubo;
 
-layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
+layout(set = 3, std430, binding = BIND_BR) buffer BinSSBOInOut
 {
 	Bin bins[];
 };
@@ -69,6 +69,6 @@ void main()
 
     if (erased)
     {
-        bins[mapPIndex].mass[mapBIndex] = 0.0;
+        bins[mapBIndex].mass[mapPIndex] = 0.0;
     }
 }

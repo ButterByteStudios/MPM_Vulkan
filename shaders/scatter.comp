@@ -13,12 +13,12 @@ layout(set = 0, std430, binding = BIND_BO) readonly buffer BlockBinOffsetsSSBOIn
     uint binOffsets[];
 };
 
-layout(set = 2, std430, binding = BIND_BR) readonly buffer BinSSBOIn
+layout(set = 3, std430, binding = BIND_BR) readonly buffer BinSSBOIn
 {
 	Bin binsIn[];
 };
 
-layout(set = 2, std430, binding = BIND_BW) writeonly buffer BinSSBOOut
+layout(set = 3, std430, binding = BIND_BW) writeonly buffer BinSSBOOut
 {
 	Bin binsOut[];
 };
@@ -69,13 +69,17 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
     uint totalParticleBins;
     uint totalMapBins;
     uint nextTotalMapBins;
-    uint nextTotalParticleBins;
 };
 
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
+	if (gl_GlobalInvocationID.x == 0)
+	{
+		totalParticleBins = nextTotalMapBins;
+	}
+
 	uint bIndex = gl_WorkGroupID.x;
 	uint pIndex = gl_LocalInvocationID.x;
 
@@ -98,8 +102,6 @@ void main()
 	uint nextBIndex = binOffsets[cellIndex >> 4] + binInBlock;
 
 	binsOut[nextBIndex].F[nextPIndex] = binsIn[mapBIndex].F[mapPIndex];
-	binsOut[nextBIndex].affine[nextPIndex] = binsIn[mapBIndex].affine[mapPIndex];
-	binsOut[nextBIndex].momentum[nextPIndex] = binsIn[mapBIndex].momentum[mapPIndex];
 	binsOut[nextBIndex].position[nextPIndex] = cellPos;
 	binsOut[nextBIndex].mass[nextPIndex] = binsIn[mapBIndex].mass[mapPIndex];
 	binsOut[nextBIndex].hardening[nextPIndex] = binsIn[mapBIndex].hardening[mapPIndex];
@@ -111,10 +113,5 @@ void main()
 	{
 		// Use the total particles in the block and the current particle
 		mapOut[nextBIndex].particleCount = min(histogram[cellIndex >> 4] - (binInBlock << LOG2_BIN_SIZE), BIN_SIZE);
-	}
-
-	if (gl_GlobalInvocationID.x == 0)
-	{
-		nextTotalParticleBins = nextTotalMapBins;
 	}
 }

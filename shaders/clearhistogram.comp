@@ -56,8 +56,9 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectIn
 	uint g2pY;
 	uint g2pZ;
 	
-    uint totalBins;
-	uint nextTotalBins;
+	uint totalParticleBins;
+    uint totalMapBins;
+    uint nextTotalMapBins;
 };
 
 // Bad occupancy. Solve.

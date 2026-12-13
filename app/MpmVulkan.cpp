@@ -119,7 +119,6 @@ struct IndirectDispatchData
 	uint32_t totalParticleBins;
 	uint32_t totalMapBins;
 	uint32_t nextTotalMapBins;
-	uint32_t nextTotalParticleBins;
 };
 
 struct alignas(4) PushConstants
@@ -238,6 +237,7 @@ private:
 
 	dsl::DescriptorAllocator substepComputeDescriptorAllocator;
 	dsl::DescriptorAllocator frameComputeDescriptorAllocator;
+	dsl::DescriptorAllocator mapDescriptorAllocator;
 	dsl::DescriptorAllocator binDescriptorAllocator;
 	dsl::DescriptorAllocator graphicsDescriptorAllocator;
 	dsl::DescriptorAllocator imguiDescriptorAllocator;
@@ -253,9 +253,11 @@ private:
 	
 	std::vector<VkDescriptorSet> substepDescriptorSets;
 	std::vector<VkDescriptorSet> frameDescriptorSets;
+	std::vector<VkDescriptorSet> mapDescriptorSets;
 	std::vector<VkDescriptorSet> binDescriptorSets;
 	VkDescriptorSetLayout substepComputeDescriptorSetLayout;
 	VkDescriptorSetLayout frameComputeDescriptorSetLayout;
+	VkDescriptorSetLayout mapDescriptorSetLayout;
 	VkDescriptorSetLayout binDescriptorSetLayout;
 	VkPipelineLayout computePipelineLayout;
 
@@ -303,6 +305,7 @@ private:
 
 	uint32_t currentFrame = 0;
 	uint32_t currentCompute = 0;
+	uint32_t currentMap = 0;
 	uint32_t currentBin = 0;
 
 	val::VulkanAllocator bufferAllocator;
@@ -357,7 +360,7 @@ private:
 	float dx = 8.0f / dimensions;
 	float dt = 0.00005f;
 	uint32_t substeps = 30;
-	uint32_t scatterDelay = 1;
+	uint32_t scatterDelay = 8;
 	glm::vec2 cameraPos = glm::vec2(0.0);
 	float zoom = 1;
 	glm::vec2 accel = glm::vec2(0);
@@ -390,7 +393,6 @@ private:
 
 			lastFrameTime = currentTime - lastTime;
 			lastTime = currentTime;
-			stepCount++;
 		}
 
 		vkDeviceWaitIdle(device);
@@ -1230,18 +1232,71 @@ private:
 			vkUpdateDescriptorSets(device, (uint32_t)descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
 
-		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> binSizes =
+
+		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> mapSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4.0f / 4.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2.0f / 2.0f }
 		};
 
-		binDescriptorAllocator.initPool(device, 4 * MAX_FRAMES_IN_FLIGHT, binSizes);
+		mapDescriptorAllocator.initPool(device, 2 * MAX_FRAMES_IN_FLIGHT, mapSizes);
+
+		dsl::DescriptorLayoutBuilder mapBuilder{};
+		mapBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MR
+		mapBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MW
+
+		mapBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT, mapDescriptorSetLayout);
+
+		std::vector<VkDescriptorSetLayout> mapLayouts(MAX_FRAMES_IN_FLIGHT, mapDescriptorSetLayout);
+
+		mapDescriptorSets.resize(MAX_FRAMES_IN_FLIGHT);
+		mapDescriptorAllocator.allocate(device, mapLayouts.data(), (uint32_t)MAX_FRAMES_IN_FLIGHT, mapDescriptorSets.data());
+
+		for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+		{
+			uint32_t binding = 0;
+			std::array<VkWriteDescriptorSet, 2> descriptorWrites{};
+
+			VkDescriptorBufferInfo mapBufferReadInfo{};
+			mapBufferReadInfo.buffer = particleMapBuffers[i].buffer;
+			mapBufferReadInfo.offset = 0;
+			mapBufferReadInfo.range = sizeof(Map) * binCount;
+
+			binding = 0;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = mapDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &mapBufferReadInfo;
+
+			VkDescriptorBufferInfo mapBufferWriteInfo{};
+			mapBufferWriteInfo.buffer = particleMapBuffers[(i + 1) % MAX_FRAMES_IN_FLIGHT].buffer;
+			mapBufferWriteInfo.offset = 0;
+			mapBufferWriteInfo.range = sizeof(Map) * binCount;
+
+			binding = 1;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = mapDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &mapBufferWriteInfo;
+
+			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
+		}
+
+		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> binSizes =
+		{
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2.0f / 2.0f }
+		};
+
+		binDescriptorAllocator.initPool(device, 2 * MAX_FRAMES_IN_FLIGHT, binSizes);
 
 		dsl::DescriptorLayoutBuilder binBuilder{};
 		binBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BR
 		binBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BW
-		binBuilder.addBinding(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MR
-		binBuilder.addBinding(3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MW
 
 		binBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT, binDescriptorSetLayout);
 
@@ -1253,7 +1308,7 @@ private:
 		for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 4> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 2> descriptorWrites{};
 
 			VkDescriptorBufferInfo binBufferReadInfo{};
 			binBufferReadInfo.buffer = binBuffers[i].buffer;
@@ -1282,34 +1337,6 @@ private:
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &BinBufferWriteInfo;
-				
-			VkDescriptorBufferInfo mapBufferReadInfo{};
-			mapBufferReadInfo.buffer = particleMapBuffers[i].buffer;
-			mapBufferReadInfo.offset = 0;
-			mapBufferReadInfo.range = sizeof(Map) * binCount;
-
-			binding = 2;
-			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[binding].dstSet = binDescriptorSets[i];
-			descriptorWrites[binding].dstBinding = binding;
-			descriptorWrites[binding].dstArrayElement = 0;
-			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &mapBufferReadInfo;
-
-			VkDescriptorBufferInfo mapBufferWriteInfo{};
-			mapBufferWriteInfo.buffer = particleMapBuffers[(i + 1) % MAX_FRAMES_IN_FLIGHT].buffer;
-			mapBufferWriteInfo.offset = 0;
-			mapBufferWriteInfo.range = sizeof(Map) * binCount;
-
-			binding = 3;
-			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[binding].dstSet = binDescriptorSets[i];
-			descriptorWrites[binding].dstBinding = binding;
-			descriptorWrites[binding].dstArrayElement = 0;
-			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &mapBufferWriteInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -1424,7 +1451,7 @@ private:
 		colorBlending.blendConstants[2] = 0.0f;
 		colorBlending.blendConstants[3] = 0.0f;
 
-		std::vector<VkDescriptorSetLayout> descriptorSetLayouts{ graphicsDescriptorSetLayout, binDescriptorSetLayout };
+		std::vector<VkDescriptorSetLayout> descriptorSetLayouts{ graphicsDescriptorSetLayout, mapDescriptorSetLayout, binDescriptorSetLayout };
 
 		VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
 		pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -1801,6 +1828,7 @@ private:
 		std::vector<VkDescriptorSetLayout> setLayouts{
 			substepComputeDescriptorSetLayout,
 			frameComputeDescriptorSetLayout,
+			mapDescriptorSetLayout,
 			binDescriptorSetLayout
 		};
 
@@ -1964,7 +1992,9 @@ private:
 		vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 
 		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipelineLayout, 0, 1, &graphicsDescriptorSets[currentFrame], 0, nullptr);
-		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipelineLayout, 1, 1, &binDescriptorSets[currentBin], 0, nullptr);
+		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipelineLayout, 1, 1, &mapDescriptorSets[currentMap], 0, nullptr);
+		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipelineLayout, 2, 1, &binDescriptorSets[currentBin], 0, nullptr);
+
 		vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipeline);
 
 		VkViewport viewPort{};
@@ -2046,8 +2076,11 @@ private:
 
 		for (uint32_t i = 0; i < substeps; i++)
 		{
+			bool scatter = false;
+
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 0, 1, &substepDescriptorSets[currentCompute], 0, nullptr);
-			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 2, 1, &binDescriptorSets[currentBin], 0, nullptr);
+			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 2, 1, &mapDescriptorSets[currentMap], 0, nullptr);
+			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 3, 1, &binDescriptorSets[currentBin], 0, nullptr);
 
 			PushConstants constants;
 			constants.substep = i;
@@ -2056,6 +2089,7 @@ private:
 
 			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 2)
 			{
+				scatter = true;
 				toolsManager->setClean();
 
 				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, eraseparticlesComputePipeline);
@@ -2086,6 +2120,7 @@ private:
 
 			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 1)
 			{
+				scatter = true;
 				toolsManager->setClean();
 
 			 	uil::BrushToolData data = std::get<1>(toolsManager->currentTool->getGPUData());
@@ -2133,34 +2168,17 @@ private:
 				0, nullptr
 			);
 
-			if (stepCount % (scatterDelay + 1u) == 0u)
-			{
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, scatterComputePipeline);
-				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, mapscatterComputePipeline);
+			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
 
-				vkCmdPipelineBarrier(commandBuffer,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
-					0,
-					1, &computeToIndirectBarrier,
-					0, nullptr,
-					0, nullptr
-				);
-			}
-			else
-			{
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, mapscatterComputePipeline);
-				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
-
-				vkCmdPipelineBarrier(commandBuffer,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
-					0,
-					1, &computeToIndirectBarrier,
-					0, nullptr,
-					0, nullptr
-				);
-			}
+			vkCmdPipelineBarrier(commandBuffer,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+				0,
+				1, &computeToIndirectBarrier,
+				0, nullptr,
+				0, nullptr
+			);
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, p2gComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 10);
@@ -2173,6 +2191,23 @@ private:
 				0, nullptr,
 				0, nullptr
 			);
+
+			if (stepCount % (scatterDelay + 1u) == 0u || scatter)
+			{
+				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, scatterComputePipeline);
+				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
+
+				vkCmdPipelineBarrier(commandBuffer,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+					0,
+					1, &computeToIndirectBarrier,
+					0, nullptr,
+					0, nullptr
+				);
+
+				currentBin = (currentBin + 1) % MAX_FRAMES_IN_FLIGHT;
+			}
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, clearhistogramComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 10);
@@ -2198,7 +2233,7 @@ private:
 				0, nullptr
 			);
 
-			currentBin = (currentBin + 1) % MAX_FRAMES_IN_FLIGHT;
+			currentMap = (currentMap + 1) % MAX_FRAMES_IN_FLIGHT;
 			currentCompute = (currentCompute + 1) % 2;
 			stepCount++;
 		}
@@ -2515,7 +2550,6 @@ private:
 		indirectDispatchData.totalMapBins = totalUsedBins;
 		indirectDispatchData.totalParticleBins = totalUsedBins;
 		indirectDispatchData.nextTotalMapBins = 0;
-		indirectDispatchData.nextTotalParticleBins = totalUsedBins;
 
 		stagingBuffer = createStagingBuffer(bufferSize);
 		memcpy(stagingBuffer.mapped, &indirectDispatchData, (size_t)bufferSize);
@@ -3087,12 +3121,14 @@ private:
 		graphicsDescriptorAllocator.destroyPool(device);
 		substepComputeDescriptorAllocator.destroyPool(device);
 		frameComputeDescriptorAllocator.destroyPool(device);
+		mapDescriptorAllocator.destroyPool(device);
 		binDescriptorAllocator.destroyPool(device);
 		imguiDescriptorAllocator.destroyPool(device);
 
 		vkDestroyDescriptorSetLayout(device, graphicsDescriptorSetLayout, nullptr);
 		vkDestroyDescriptorSetLayout(device, substepComputeDescriptorSetLayout, nullptr);
 		vkDestroyDescriptorSetLayout(device, frameComputeDescriptorSetLayout, nullptr);
+		vkDestroyDescriptorSetLayout(device, mapDescriptorSetLayout, nullptr);
 		vkDestroyDescriptorSetLayout(device, binDescriptorSetLayout, nullptr);
 
 		for (size_t i = 0; i < 2; i++)

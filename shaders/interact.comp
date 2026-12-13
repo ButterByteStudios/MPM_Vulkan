@@ -15,7 +15,7 @@ layout(set = 1, binding = BIND_IUBO) uniform InteractUBO
     float interactRadius;
 } tubo;
 
-layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
+layout(set = 3, std430, binding = BIND_BR) buffer BinSSBOInOut
 {
 	Bin bins[];
 };

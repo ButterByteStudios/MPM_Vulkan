@@ -50,7 +50,7 @@ layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 	uint cellHistogram[];
 };
 
-layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
+layout(set = 3, std430, binding = BIND_BR) buffer BinSSBOInOut
 {
 	Bin bins[];
 };
@@ -91,7 +91,6 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
     uint totalParticleBins;
     uint totalMapBins;
     uint nextTotalMapBins;
-    uint nextTotalParticleBins;
 };
 
 #define G2 (G * G)

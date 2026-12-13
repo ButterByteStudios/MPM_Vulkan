@@ -23,12 +23,12 @@ struct Map
 	uint particleCount;
 };
 
-layout(set = 1, std430, binding = 0) readonly buffer BinSSBOIn
+layout(set = 2, std430, binding = 0) readonly buffer BinSSBOIn
 {
 	Bin bins[];
 };
 
-layout(set = 1, std430, binding = 2) readonly buffer MapSSBOIn
+layout(set = 1, std430, binding = 0) readonly buffer MapSSBOIn
 {
 	Map map[];
 };
