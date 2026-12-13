@@ -109,7 +109,7 @@ void main()
     // Calculate particle positions uniformly and randomly in the brush
     vec2 random = hash22(uvec2(id, tubo.seed));
 
-    vec2 cellPosition = mix(tubo.previousPos, tubo.pos, float(id + 1) / float(tubo.particleCount));
+    vec2 cellPosition = tubo.previousPos + (tubo.pos - tubo.previousPos) * (float(id) / float(tubo.particleCount));
 
     switch (tubo.brushShape)
     {
@@ -132,7 +132,6 @@ void main()
     bins[bIndex].position[pIndex] = cellPosition;
     bins[bIndex].mass[pIndex] = outOfBounds ? 0 : tubo.mass;
     bins[bIndex].hardening[pIndex] = tubo.hardening;
-	bins[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
     bins[bIndex].materialId[pIndex] = tubo.materialId;
 
     if (pIndex == 0)
@@ -142,6 +141,8 @@ void main()
 
     if (!outOfBounds)
     {
+        bins[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
+        
         uint gridBlock = morton(blockCoords.x,blockCoords.y);
 
         if (atomicAdd(histogram[gridBlock], 1) == 0)

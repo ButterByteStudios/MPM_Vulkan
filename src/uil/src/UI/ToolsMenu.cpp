@@ -30,7 +30,7 @@ namespace uil
         {
             if (ImGui::BeginCombo("##Tool type", toolTypes[selectedTool]))
             {
-                for (size_t i = 0; i < 3; i++)
+                for (size_t i = 0; i < 4; i++)
                 {
                     bool isSelected = (selectedTool == i);
 

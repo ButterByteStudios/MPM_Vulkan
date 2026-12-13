@@ -25,9 +25,6 @@ bool inCircle(vec2 pos, vec2 circlePos, float radius)
 
 bool inSquare(vec2 pos, vec2 boxPos, float sideLength)
 {
-    vec2 min = boxPos - sideLength;
-    vec2 max = boxPos + sideLength;
-
     if (pos.x >= boxPos.x - sideLength && pos.x <= boxPos.x + sideLength &&
         pos.y >= boxPos.y - sideLength && pos.y <= boxPos.y + sideLength)
         return true;

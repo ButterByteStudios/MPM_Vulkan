@@ -28,6 +28,7 @@ namespace uil
 		EmptyTool emptyTool;
 		BrushTool brushTool;
 		EraserTool eraserTool;
+		InteractTool interactTool;
 
 	private:
 		bool dirty = false; // Can be changed to a layout version int64 if there are multiple consumers (like for rendering)

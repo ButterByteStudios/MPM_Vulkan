@@ -1,0 +1,104 @@
+#version 450
+
+#extension GL_EXT_shader_atomic_float: enable
+#extension GL_ARB_shading_language_include: enable
+#include "global.glsl"
+#include "constitutiveModels.glsl"
+
+layout(set = 1, binding = BIND_IUBO) uniform InteractUBO
+{
+    vec2 cellPos; // interpolate across previous and future pos by timestepcount?
+    vec2 previousPos;
+    float strength; // scale strength by timestepcount?
+    uint forceMode;
+    uint interactShape;
+    float interactRadius;
+} tubo;
+
+layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
+{
+	Bin bins[];
+};
+
+layout( push_constant ) uniform PushConstants
+{
+	uint substep;
+} pc;
+
+void distanceCircle(vec2 pos, vec2 circlePos, float radius, out float signedDistance, out vec2 outward)
+{
+    signedDistance = length(pos - circlePos) - radius;
+    outward = normalize(pos - circlePos);
+}
+
+void distanceSquare(vec2 pos, vec2 boxPos, float radius, out float signedDistance, out vec2 outward)
+{
+    vec2 d = pos - boxPos;
+    vec2 dAbs = abs(d);
+
+    signedDistance = max(dAbs.x, dAbs.y) - radius;
+    outward = (dAbs.x == dAbs.y) ? normalize(d) : (dAbs.x > dAbs.y ? vec2(sign(d.x), 0) : vec2(0, sign(d.y)));
+}
+
+vec2 project(vec2 a, vec2 b) {
+    return (dot(a, b) / dot(b, b)) * b;
+}
+
+layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
+
+// Maybe let it iterate over all particles so we can do line erases
+void main()
+{
+	uint pIndex = gl_LocalInvocationID.x;
+    uint bIndex = gl_WorkGroupID.x;
+    uint particleCount = bins[bIndex].particleCount;
+
+    if (pIndex >= particleCount)
+        return;
+
+    vec2 particlePos = bins[bIndex].position[pIndex];
+    vec2 sourcePos = tubo.previousPos + (tubo.cellPos - tubo.previousPos) * (float(pc.substep) / float(pubo.substeps));
+    
+    float distance;
+    vec2 outward;
+
+    switch (tubo.interactShape)
+    {
+        case 0:
+            distanceCircle(particlePos, sourcePos, tubo.interactRadius, distance, outward);
+            break;
+        case 1:
+            distanceSquare(particlePos, sourcePos, tubo.interactRadius, distance, outward);
+            break;
+    }
+
+    if (distance > 0)
+        return;
+
+    vec2 dragVector = (tubo.cellPos - tubo.previousPos) * pubo.dx / (pubo.substeps);
+
+    vec2 velocityChange;
+    vec2 difference = particlePos - sourcePos;
+    float mass = bins[bIndex].mass[pIndex];
+
+    // Maybe add gravity compensation
+    switch (tubo.forceMode)
+    {
+        case 0:
+            bins[bIndex].momentum[pIndex] += dragVector * tubo.strength * (-distance / tubo.interactRadius) * pubo.dt * mass;
+            break;
+        case 1:
+            bins[bIndex].momentum[pIndex] = dragVector * pubo.invDt * mass;
+            break;
+        case 2:
+            bins[bIndex].momentum[pIndex] += outward * -distance / pubo.substeps * pubo.dx * pubo.invDt * mass; // Mass canceles out
+            break;
+        case 3:
+            vec2 toCenter = normalize(-difference);
+            vec2 tangent = vec2(-toCenter.y, toCenter.x);
+            float accelerationVelocity = tubo.strength * pubo.dt; // Scale by distance?
+
+            bins[bIndex].momentum[pIndex] += tubo.strength * pubo.dt * tangent; // mass cancels out
+            break;
+    }
+}

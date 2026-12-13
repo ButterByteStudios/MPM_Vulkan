@@ -15,6 +15,7 @@
 #define BIND_PUBO (0)
 #define BIND_BUBO (1)
 #define BIND_EUBO (2)
+#define BIND_IUBO (3)
 
 #define BIND_BR (0)
 #define BIND_BW (1)
@@ -89,6 +90,7 @@ layout(set = 1, binding = BIND_PUBO) uniform ParameterUBO
 	uint gridBlocks;
 	float dt;
 	float invDt;
+	uint substeps;
 } pubo;
 
 uint compact1by1(uint x)

@@ -83,6 +83,7 @@ struct alignas(8) ParameterUBO
 	uint32_t gridBlocks;
 	float dt;
 	float invDt;
+	uint32_t substeps;
 };
 
 struct alignas(8) CameraUBO
@@ -117,6 +118,11 @@ struct IndirectDispatchData
 
 	uint32_t totalBins;
 	uint32_t nextTotalBins;
+};
+
+struct alignas(4) PushConstants
+{
+	uint32_t substep;
 };
 
 // WATCH FOR ALIGNMENT ISSUES. 
@@ -255,6 +261,7 @@ private:
 	VkPipeline p2gComputePipeline;
 	VkPipeline registerparticlesComputePipeline;
 	VkPipeline eraseparticlesComputePipeline;
+	VkPipeline interactComputePipeline;
 
 	VkSwapchainKHR swapChain;
 	std::vector<VkImage> swapChainImages;
@@ -311,8 +318,9 @@ private:
 	std::vector<val::AllocatedBuffer> cameraBuffers;
 	std::vector<val::AllocatedBuffer> brushBuffers;
 	std::vector<val::AllocatedBuffer> eraserBuffers;
+	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 9;
+	uint32_t dimensions = 1 << 7;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -833,6 +841,7 @@ private:
 		pUBO.dt = pausedSimulation ? 0 : dt;
 		pUBO.invDt = 1.0f / pUBO.dt;
 		pUBO.speed = accel;
+		pUBO.substeps = substeps;
 
 		memcpy(parameterBuffers[currentImage].mapped, &pUBO, sizeof(pUBO));
 
@@ -853,18 +862,19 @@ private:
 
 			memcpy(brushBuffers[currentImage].mapped, &data, sizeof(data));
 		}
-		else
-		{
-			uil::BrushToolData data{};
-
-			memcpy(brushBuffers[currentImage].mapped, &data, sizeof(data));
-		}
 
 		if (toolsManager->isDirty() && toolIndex == 2)
 		{
 			uil::EraserToolData data = std::get<2>(toolsManager->currentTool->getGPUData());
 
 			memcpy(eraserBuffers[currentImage].mapped, &data, sizeof(data));
+		}
+
+		if (toolsManager->isDirty() && toolIndex == 3)
+		{
+			uil::InteractToolData data = std::get<3>(toolsManager->currentTool->getGPUData());
+
+			memcpy(interactBuffers[currentImage].mapped, &data, sizeof(data));
 		}
 	}
 
@@ -1624,15 +1634,16 @@ private:
 
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> frameSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3.0f / 3.0f }
+			{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4.0f / 4.0f }
 		};
 		
-		frameComputeDescriptorAllocator.initPool(device, 3 * MAX_FRAMES_IN_FLIGHT, frameSizes);
+		frameComputeDescriptorAllocator.initPool(device, 4 * MAX_FRAMES_IN_FLIGHT, frameSizes);
 
 		dsl::DescriptorLayoutBuilder frameBuilder{};
 		frameBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // PUBO
 		frameBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // BUBO
 		frameBuilder.addBinding(2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // EUBO
+		frameBuilder.addBinding(3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); // IUBO
 
 		frameBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, frameComputeDescriptorSetLayout);
 
@@ -1644,7 +1655,7 @@ private:
 		for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 3> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 4> descriptorWrites{};
 
 			VkDescriptorBufferInfo parameterUniformBufferInfo{};
 			parameterUniformBufferInfo.buffer = parameterBuffers[i].buffer;
@@ -1688,6 +1699,20 @@ private:
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &eraserUniformBufferInfo;
 
+			VkDescriptorBufferInfo interactUniformBufferInfo{};
+			interactUniformBufferInfo.buffer = interactBuffers[i].buffer;
+			interactUniformBufferInfo.offset = 0;
+			interactUniformBufferInfo.range = sizeof(uil::InteractToolData);
+
+			binding = 3;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = frameDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &interactUniformBufferInfo;
+
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
 	}
@@ -1703,6 +1728,7 @@ private:
 		auto p2gCode = readFile("../shaders/p2g.comp.spv");
 		auto registerparticlesCode = readFile("../shaders/registerparticles.comp.spv");
 		auto eraseparticlesCode = readFile("../shaders/eraseparticles.comp.spv");
+		auto interactCode = readFile("../shaders/interact.comp.spv");
 
 		std::vector<VkShaderModule> shaderModules =
 		{
@@ -1714,7 +1740,8 @@ private:
 			createShaderModule(clearhistogramCode),
 			createShaderModule(p2gCode),
 			createShaderModule(registerparticlesCode),
-			createShaderModule(eraseparticlesCode)
+			createShaderModule(eraseparticlesCode),
+			createShaderModule(interactCode)
 		};
 
 		std::vector<VkPipelineShaderStageCreateInfo> stageInfos{};
@@ -1735,12 +1762,17 @@ private:
 			binDescriptorSetLayout
 		};
 
+		VkPushConstantRange push_constant;
+		push_constant.offset = 0;
+		push_constant.size = sizeof(PushConstants);
+		push_constant.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+
 		VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
 		pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
 		pipelineLayoutInfo.setLayoutCount = (uint32_t)setLayouts.size();
 		pipelineLayoutInfo.pSetLayouts = setLayouts.data();
-		pipelineLayoutInfo.pushConstantRangeCount = 0;
-		pipelineLayoutInfo.pPushConstantRanges = nullptr; // Remember if i ever want to use push constants
+		pipelineLayoutInfo.pushConstantRangeCount = 1;
+		pipelineLayoutInfo.pPushConstantRanges = &push_constant; // Remember if i ever want to use push constants
 
 		if (vkCreatePipelineLayout(device, &pipelineLayoutInfo, nullptr, &computePipelineLayout) != VK_SUCCESS)
 		{
@@ -1774,6 +1806,7 @@ private:
 		p2gComputePipeline = pipelines[6];
 		registerparticlesComputePipeline = pipelines[7];
 		eraseparticlesComputePipeline = pipelines[8];
+		interactComputePipeline = pipelines[9];
 
 		for (VkShaderModule& module : shaderModules)
 		{
@@ -1973,6 +2006,11 @@ private:
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 0, 1, &substepDescriptorSets[currentCompute], 0, nullptr);
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 2, 1, &binDescriptorSets[currentBin], 0, nullptr);
 
+			PushConstants constants;
+			constants.substep = i;
+
+			vkCmdPushConstants(commandBuffer, computePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConstants), &constants);
+
 			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 2)
 			{
 				toolsManager->setClean();
@@ -2011,6 +2049,21 @@ private:
 
 				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, registerparticlesComputePipeline);
 				vkCmdDispatch(commandBuffer, ceilIntDivision(data.particleCount, BIN_SIZE), 1, 1);
+
+				vkCmdPipelineBarrier(commandBuffer,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+					0,
+					1, &computeToIndirectBarrier,
+					0, nullptr,
+					0, nullptr
+				);
+			}
+
+			if (!pausedSimulation && toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 3)
+			{
+				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, interactComputePipeline);
+				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
 
 				vkCmdPipelineBarrier(commandBuffer,
 					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
@@ -2090,6 +2143,10 @@ private:
 			stepCount++;
 		}
 		
+		if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 3)
+		{
+			toolsManager->setClean();
+		}
 
 		if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
 		{
@@ -2532,6 +2589,8 @@ private:
 
 		eraserBuffers.resize(MAX_FRAMES_IN_FLIGHT);
 
+		interactBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
 			parameterBuffers[i] = bufferAllocator.create({
@@ -2554,6 +2613,12 @@ private:
 
 			eraserBuffers[i] = bufferAllocator.create({
 				sizeof(uil::EraserToolData),
+				val::BufferUsage::Uniform,
+				val::BufferLifetime::Dynamic
+				});
+
+			interactBuffers[i] = bufferAllocator.create({
+				sizeof(uil::InteractToolData),
 				val::BufferUsage::Uniform,
 				val::BufferLifetime::Dynamic
 				});
@@ -2914,6 +2979,7 @@ private:
 		vkDestroyPipeline(device, p2gComputePipeline, nullptr);
 		vkDestroyPipeline(device, registerparticlesComputePipeline, nullptr);
 		vkDestroyPipeline(device, eraseparticlesComputePipeline, nullptr);
+		vkDestroyPipeline(device, interactComputePipeline, nullptr);
 
 		vkDestroyPipelineLayout(device, computePipelineLayout, nullptr);
 
@@ -2925,6 +2991,7 @@ private:
 			cameraBuffers[i].dispose();
 			brushBuffers[i].dispose();
 			eraserBuffers[i].dispose();
+			interactBuffers[i].dispose();
 		}
 
 		ImGui_ImplVulkan_Shutdown();

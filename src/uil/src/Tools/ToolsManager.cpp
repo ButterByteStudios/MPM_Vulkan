@@ -46,6 +46,9 @@ namespace uil
 		case 2:
 			currentTool = &eraserTool;
 			break;
+		case 3:
+			currentTool = &interactTool;
+			break;
 		}
 
 		currentTool->enable();

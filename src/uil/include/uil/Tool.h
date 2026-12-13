@@ -56,8 +56,8 @@ namespace uil
 		float shapeArea(float size);
 
 	private:
-		glm::vec2 previousCellPos;
-		float brushSize = 4;
+		glm::vec2 previousCellPos = glm::vec2(0.0);
+		float brushRadius = 4;
 		uint32_t materialId = 0;
 		int particleDensity = 4;
 		uint32_t brushShape = 0;
@@ -85,9 +85,35 @@ namespace uil
 		bool render() override;
 
 	private:
-		float eraserSize = 4;
+		float eraserRadius = 4;
 		uint32_t eraserShape = 0;
 
 		static constexpr const char* eraserShapes[] = { "Disk", "Box" };
+	};
+
+	class InteractTool : public Tool
+	{
+	public:
+		InteractTool();
+
+		void enable() override;
+		void disable() override;
+
+		void handleInput(glm::vec2 cellPos) override;
+
+		ToolGPUData getGPUData() override;
+
+		bool render() override;
+
+	private:
+		glm::vec2 previousCellPos = glm::vec2(0.0);
+		float strength = 1;
+		uint32_t forceMode = 0;
+		uint32_t interactShape = 0;
+		float interactRadius = 4;
+		bool enabled = false;
+
+		static constexpr const char* interactShapes[] = { "Disk", "Box" };
+		static constexpr const char* forceModes[] = { "Force", "Drag", "Push", "Rotate" };
 	};
 }

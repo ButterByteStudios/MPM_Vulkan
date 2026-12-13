@@ -20,12 +20,13 @@ namespace uil
         gpuData = std::monostate{};
     }
 
+    // Add two point handling
     void uil::EraserTool::handleInput(glm::vec2 cellPos)
     {
         EraserToolData gpuData{};
 
         gpuData.cellPos = cellPos;
-        gpuData.eraserSize = eraserSize;
+        gpuData.eraserRadius = eraserRadius;
         gpuData.eraserShape = eraserShape;
 
         this->gpuData = gpuData;
@@ -71,7 +72,7 @@ namespace uil
             ImGui::EndCombo();
         }
 
-        changed |= ImGui::InputFloat("Eraser size", &eraserSize, 0.5f, 2.0f, "%.3f", 0);
+        changed |= ImGui::InputFloat("Eraser size", &eraserRadius, 0.5f, 2.0f, "%.3f", 0);
 
         return changed;
     }

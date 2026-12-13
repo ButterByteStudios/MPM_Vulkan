@@ -33,9 +33,9 @@ namespace uil
         gpuData.previousPos = previousCellPos;
 
         float distance = glm::length(cellPos - previousCellPos);
-        float brushArea = shapeArea(brushSize);
+        float brushArea = shapeArea(brushRadius);
 
-        float diameter = 2.0f * brushSize;
+        float diameter = 2.0f * brushRadius;
         float rectangleArea = diameter * distance;
         float areaFactor = (rectangleArea) / brushArea; // Maybe add hold to draw which adds brusharea to rectangle area
 
@@ -47,7 +47,7 @@ namespace uil
 
         gpuData.particleCount = particleCount;
         gpuData.seed = seed;
-        gpuData.brushSize = brushSize;
+        gpuData.brushRadius = brushRadius;
         gpuData.brushShape = brushShape;
         gpuData.mass = realArea / static_cast<float>(particleCount) * materialsManager->items[materialId].mat.params[0];
         gpuData.materialId = materialId;
@@ -138,7 +138,7 @@ namespace uil
             ImGui::EndCombo();
         }
 
-        changed |= ImGui::InputFloat("Brush size", &brushSize, 0.5f, 2.0f, "%.3f", 0);
+        changed |= ImGui::InputFloat("Brush size", &brushRadius, 0.5f, 2.0f, "%.3f", 0);
             
         if (ImGui::InputInt("PPC", &particleDensity, 1.0f, 2.0f, 0))
         {
