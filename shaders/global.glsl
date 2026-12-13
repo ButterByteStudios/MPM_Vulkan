@@ -19,6 +19,8 @@
 
 #define BIND_BR (0)
 #define BIND_BW (1)
+#define BIND_MR (2)
+#define BIND_MW (3)
 
 
 #define BIN_SIZE (64)
@@ -67,8 +69,13 @@ struct Bin
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] mass;
 	float[BIN_SIZE] hardening;
-	uint[BIN_SIZE] particleInCell;
 	uint[BIN_SIZE] materialId;
+};
+
+struct Map
+{
+	uint[BIN_SIZE] map;
+	uint[BIN_SIZE] particleInCell;
 	uint particleCount;
 };
 

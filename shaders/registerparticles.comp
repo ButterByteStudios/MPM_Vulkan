@@ -27,6 +27,11 @@ layout(set = 2, std430, binding = BIND_BR) writeonly buffer BinSSBOOut
 	Bin bins[];
 };
 
+layout(set = 2, std430, binding = BIND_MR) buffer MapSSBOInOut
+{
+	Map map[];
+};
+
 layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOInOut
 {
 	uint gridBlockFlag[];
@@ -71,8 +76,10 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
 	uint g2pY;
 	uint g2pZ;
 	
-    uint totalBins;
-    uint nextTotalBins;
+    uint totalParticleBins;
+    uint totalMapBins;
+    uint nextTotalMapBins;
+    uint nextTotalParticleBins;
 };
 
 vec2 circleDistribution(vec2 random, float radius)
@@ -92,24 +99,25 @@ layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-    uint bIndex = totalBins + gl_WorkGroupID.x;
-    uint pIndex = gl_LocalInvocationID.x;
     int particleCount = min(int(tubo.particleCount) - int(gl_WorkGroupID.x) * int(BIN_SIZE), int(BIN_SIZE));
 
-    uint id = gl_GlobalInvocationID.x;
-    if (id == 0)
+    if (gl_GlobalInvocationID.x == 0)
     {
         // scatterX contains the amount of used bins. After registerNewParticles, we need to increase it by ceil(particlesAdded / BinSize) so the added particles get scattered
         scatterX += gl_NumWorkGroups.x;
+        nextTotalParticleBins = totalParticleBins + gl_NumWorkGroups.x;
     }
+
+    uint bIndex = totalMapBins + gl_WorkGroupID.x;
+    uint pIndex = gl_LocalInvocationID.x;
 
     if (pIndex >= particleCount)
         return;
 
     // Calculate particle positions uniformly and randomly in the brush
-    vec2 random = hash22(uvec2(id, tubo.seed));
+    vec2 random = hash22(uvec2(gl_GlobalInvocationID.x, tubo.seed));
 
-    vec2 cellPosition = tubo.previousPos + (tubo.pos - tubo.previousPos) * (float(id) / float(tubo.particleCount));
+    vec2 cellPosition = tubo.previousPos + (tubo.pos - tubo.previousPos) * (float(gl_GlobalInvocationID.x) / float(tubo.particleCount));
 
     switch (tubo.brushShape)
     {
@@ -125,23 +133,27 @@ void main()
     bool outOfBounds = cellCoords.x < 2 || cellCoords.y < 2 || cellCoords.x >= pubo.dimensions - 6 || cellCoords.y >= pubo.dimensions - 6;
     uvec2 blockCoords = cellCoords >> LOG2_G; // Divide by 4
 
+    uint mapBIndex = totalParticleBins + gl_WorkGroupID.x;
+
     // scatter to binsin at the end of all block bins and let the regular scatter kernel handle integration for next iteration
-    bins[bIndex].F[pIndex] = mat2(1.0);
-	bins[bIndex].affine[pIndex] = mat2(0.0);
-	bins[bIndex].momentum[pIndex] = vec2(0.0);
-    bins[bIndex].position[pIndex] = cellPosition;
-    bins[bIndex].mass[pIndex] = outOfBounds ? 0 : tubo.mass;
-    bins[bIndex].hardening[pIndex] = tubo.hardening;
-    bins[bIndex].materialId[pIndex] = tubo.materialId;
+    bins[mapBIndex].F[pIndex] = mat2(1.0);
+	bins[mapBIndex].affine[pIndex] = mat2(0.0);
+	bins[mapBIndex].momentum[pIndex] = vec2(0.0);
+    bins[mapBIndex].position[pIndex] = cellPosition;
+    bins[mapBIndex].mass[pIndex] = outOfBounds ? 0 : tubo.mass;
+    bins[mapBIndex].hardening[pIndex] = tubo.hardening;
+    bins[mapBIndex].materialId[pIndex] = tubo.materialId;
+
+    map[bIndex].map[pIndex] = mapBIndex * BIN_SIZE + pIndex;
 
     if (pIndex == 0)
     {
-        bins[bIndex].particleCount = particleCount;
+        map[bIndex].particleCount = particleCount;
     }
 
     if (!outOfBounds)
     {
-        bins[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
+        map[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
         
         uint gridBlock = morton(blockCoords.x,blockCoords.y);
 

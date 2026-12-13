@@ -23,6 +23,16 @@ layout(set = 2, std430, binding = BIND_BW) writeonly buffer BinSSBOOut
 	Bin binsOut[];
 };
 
+layout(set = 2, std430, binding = BIND_MR) readonly buffer MapSSBOIn
+{
+	Map mapIn[];
+};
+
+layout(set = 2, std430, binding = BIND_MW) writeonly buffer MapSSBOOut
+{
+	Map mapOut[];
+};
+
 layout(set = 0, std430, binding = BIND_CO) readonly buffer CellOffsetSSBOIn
 {
 	uint cellOffset[];
@@ -33,40 +43,78 @@ layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffset
 	uint particleBlockOffset[];
 };
 
+layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
+{
+	uint scatterX;
+	uint scatterY;
+	uint scatterZ;
+
+	uint vertexCount;
+	uint instanceCount;
+	uint firstVertex;
+	uint firstInstance;
+
+	uint particleX;
+	uint particleY;
+	uint particleZ;
+
+	uint gridX;
+	uint gridY;
+	uint gridZ;
+	
+	uint g2pX;
+	uint g2pY;
+	uint g2pZ;
+
+    uint totalParticleBins;
+    uint totalMapBins;
+    uint nextTotalMapBins;
+    uint nextTotalParticleBins;
+};
+
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
 	uint bIndex = gl_WorkGroupID.x;
-	uint currentPIndex = gl_LocalInvocationID.x;
+	uint pIndex = gl_LocalInvocationID.x;
 
-	if (currentPIndex >= binsIn[bIndex].particleCount || binsIn[bIndex].mass[currentPIndex] <= 0.0)
-	{
+	uint mapParticle = mapIn[bIndex].map[pIndex];
+    uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+    uint mapPIndex = mapParticle & BIN_MASK;
+
+	if (pIndex >= mapIn[bIndex].particleCount || binsIn[mapBIndex].mass[mapPIndex] <= 0.0)
 		return;
-	}
 
-	vec2 cellPos = binsIn[bIndex].position[currentPIndex];
+	vec2 cellPos = binsIn[mapBIndex].position[mapPIndex];
 
 	// Find block index from pos = (floor(cellpos + 0.5) - 2) / 4
 	uint cellIndex = partialMorton(uint(cellPos.x - 1.5), uint(cellPos.y - 1.5));
 
-	uint particleInCell = binsIn[bIndex].particleInCell[currentPIndex];
+	uint particleInCell = mapIn[bIndex].particleInCell[pIndex];
 	uint offset = cellOffset[cellIndex] + particleInCell;
 	uint nextPIndex = offset & BIN_MASK;
 	uint binInBlock = offset >> LOG2_BIN_SIZE;
 	uint nextBIndex = binOffsets[cellIndex >> 4] + binInBlock;
 
-	binsOut[nextBIndex].F[nextPIndex] = binsIn[bIndex].F[currentPIndex];
-	binsOut[nextBIndex].affine[nextPIndex] = binsIn[bIndex].affine[currentPIndex];
-	binsOut[nextBIndex].momentum[nextPIndex] = binsIn[bIndex].momentum[currentPIndex];
+	binsOut[nextBIndex].F[nextPIndex] = binsIn[mapBIndex].F[mapPIndex];
+	binsOut[nextBIndex].affine[nextPIndex] = binsIn[mapBIndex].affine[mapPIndex];
+	binsOut[nextBIndex].momentum[nextPIndex] = binsIn[mapBIndex].momentum[mapPIndex];
 	binsOut[nextBIndex].position[nextPIndex] = cellPos;
-	binsOut[nextBIndex].mass[nextPIndex] = binsIn[bIndex].mass[currentPIndex];
-	binsOut[nextBIndex].hardening[nextPIndex] = binsIn[bIndex].hardening[currentPIndex];
-	binsOut[nextBIndex].materialId[nextPIndex] = binsIn[bIndex].materialId[currentPIndex];
+	binsOut[nextBIndex].mass[nextPIndex] = binsIn[mapBIndex].mass[mapPIndex];
+	binsOut[nextBIndex].hardening[nextPIndex] = binsIn[mapBIndex].hardening[mapPIndex];
+	binsOut[nextBIndex].materialId[nextPIndex] = binsIn[mapBIndex].materialId[mapPIndex];
+
+	mapOut[nextBIndex].map[nextPIndex] = nextBIndex * BIN_SIZE + nextPIndex;
 
 	if (nextPIndex == 0)
 	{
 		// Use the total particles in the block and the current particle
-		binsOut[nextBIndex].particleCount = min(histogram[cellIndex >> 4] - (binInBlock << LOG2_BIN_SIZE), BIN_SIZE);
+		mapOut[nextBIndex].particleCount = min(histogram[cellIndex >> 4] - (binInBlock << LOG2_BIN_SIZE), BIN_SIZE);
+	}
+
+	if (gl_GlobalInvocationID.x == 0)
+	{
+		nextTotalParticleBins = nextTotalMapBins;
 	}
 }

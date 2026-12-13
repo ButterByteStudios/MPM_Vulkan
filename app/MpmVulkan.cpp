@@ -116,8 +116,10 @@ struct IndirectDispatchData
 	uint32_t g2pY;
 	uint32_t g2pZ;
 
-	uint32_t totalBins;
-	uint32_t nextTotalBins;
+	uint32_t totalParticleBins;
+	uint32_t totalMapBins;
+	uint32_t nextTotalMapBins;
+	uint32_t nextTotalParticleBins;
 };
 
 struct alignas(4) PushConstants
@@ -146,10 +148,15 @@ struct alignas(8) Bin
 	glm::vec2 position[BIN_SIZE]; // 8 * 32 = 256
 	float mass[BIN_SIZE]; // 4 * 32 = 128
 	float hardening[BIN_SIZE];
-	uint32_t blockParticleIndex[BIN_SIZE]; // 4 * 32 = 128
 	uint32_t materialId[BIN_SIZE]; // 4 * 32
-	uint32_t particleCount; // 4
 	// Max alignment = 8, so pad till nearest multiple of 8
+};
+
+struct alignas(4) Map
+{
+	uint32_t particleMap[BIN_SIZE];
+	uint32_t particleInCell[BIN_SIZE];
+	uint32_t particleCount;
 };
 
 VkResult CreateDebugUtilsMessengerEXT(VkInstance instance, const VkDebugUtilsMessengerCreateInfoEXT* pCreateInfo,
@@ -262,6 +269,7 @@ private:
 	VkPipeline registerparticlesComputePipeline;
 	VkPipeline eraseparticlesComputePipeline;
 	VkPipeline interactComputePipeline;
+	VkPipeline mapscatterComputePipeline;
 
 	VkSwapchainKHR swapChain;
 	std::vector<VkImage> swapChainImages;
@@ -311,6 +319,7 @@ private:
 	val::AllocatedBuffer gridBlockOffsetBuffer;
 	val::AllocatedBuffer cellHistogramBuffer;
 	val::AllocatedBuffer cellOffsetBuffer;
+	std::vector<val::AllocatedBuffer> particleMapBuffers;
 
 	val::AllocatedBuffer indirectDispatchBuffer;
 
@@ -348,6 +357,7 @@ private:
 	float dx = 8.0f / dimensions;
 	float dt = 0.00005f;
 	uint32_t substeps = 30;
+	uint32_t scatterDelay = 1;
 	glm::vec2 cameraPos = glm::vec2(0.0);
 	float zoom = 1;
 	glm::vec2 accel = glm::vec2(0);
@@ -1222,14 +1232,16 @@ private:
 
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> binSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2.0f / 2.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4.0f / 4.0f }
 		};
 
-		binDescriptorAllocator.initPool(device, 2 * MAX_FRAMES_IN_FLIGHT, binSizes);
+		binDescriptorAllocator.initPool(device, 4 * MAX_FRAMES_IN_FLIGHT, binSizes);
 
 		dsl::DescriptorLayoutBuilder binBuilder{};
 		binBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BR
 		binBuilder.addBinding(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // BW
+		binBuilder.addBinding(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MR
+		binBuilder.addBinding(3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // MW
 
 		binBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT, binDescriptorSetLayout);
 
@@ -1241,7 +1253,7 @@ private:
 		for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 2> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 4> descriptorWrites{};
 
 			VkDescriptorBufferInfo binBufferReadInfo{};
 			binBufferReadInfo.buffer = binBuffers[i].buffer;
@@ -1270,6 +1282,34 @@ private:
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &BinBufferWriteInfo;
+				
+			VkDescriptorBufferInfo mapBufferReadInfo{};
+			mapBufferReadInfo.buffer = particleMapBuffers[i].buffer;
+			mapBufferReadInfo.offset = 0;
+			mapBufferReadInfo.range = sizeof(Map) * binCount;
+
+			binding = 2;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = binDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &mapBufferReadInfo;
+
+			VkDescriptorBufferInfo mapBufferWriteInfo{};
+			mapBufferWriteInfo.buffer = particleMapBuffers[(i + 1) % MAX_FRAMES_IN_FLIGHT].buffer;
+			mapBufferWriteInfo.offset = 0;
+			mapBufferWriteInfo.range = sizeof(Map) * binCount;
+
+			binding = 3;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = binDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &mapBufferWriteInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -1729,6 +1769,7 @@ private:
 		auto registerparticlesCode = readFile("../shaders/registerparticles.comp.spv");
 		auto eraseparticlesCode = readFile("../shaders/eraseparticles.comp.spv");
 		auto interactCode = readFile("../shaders/interact.comp.spv");
+		auto mapscatterCode = readFile("../shaders/mapscatter.comp.spv");
 
 		std::vector<VkShaderModule> shaderModules =
 		{
@@ -1741,7 +1782,8 @@ private:
 			createShaderModule(p2gCode),
 			createShaderModule(registerparticlesCode),
 			createShaderModule(eraseparticlesCode),
-			createShaderModule(interactCode)
+			createShaderModule(interactCode),
+			createShaderModule(mapscatterCode)
 		};
 
 		std::vector<VkPipelineShaderStageCreateInfo> stageInfos{};
@@ -1807,6 +1849,7 @@ private:
 		registerparticlesComputePipeline = pipelines[7];
 		eraseparticlesComputePipeline = pipelines[8];
 		interactComputePipeline = pipelines[9];
+		mapscatterComputePipeline = pipelines[10];
 
 		for (VkShaderModule& module : shaderModules)
 		{
@@ -2090,17 +2133,34 @@ private:
 				0, nullptr
 			);
 
-			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, scatterComputePipeline);
-			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
+			if (stepCount % (scatterDelay + 1u) == 0u)
+			{
+				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, scatterComputePipeline);
+				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
 
-			vkCmdPipelineBarrier(commandBuffer,
-				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
-				0,
-				1, &computeToIndirectBarrier,
-				0, nullptr,
-				0, nullptr
-			);
+				vkCmdPipelineBarrier(commandBuffer,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+					0,
+					1, &computeToIndirectBarrier,
+					0, nullptr,
+					0, nullptr
+				);
+			}
+			else
+			{
+				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, mapscatterComputePipeline);
+				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);
+
+				vkCmdPipelineBarrier(commandBuffer,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+					0,
+					1, &computeToIndirectBarrier,
+					0, nullptr,
+					0, nullptr
+				);
+			}
 
 			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, p2gComputePipeline);
 			vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, sizeof(uint32_t) * 10);
@@ -2241,6 +2301,7 @@ private:
 	void createShaderStorageBuffers()
 	{
 		binBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+		particleMapBuffers.resize(MAX_FRAMES_IN_FLIGHT);
 		particleBlockOffsetBuffers.resize(2);
 
 		//float pi = 3.14159265358979323846f;
@@ -2315,7 +2376,7 @@ private:
 		//	bins[binIndex].particleCount++;
 		//}
 
-		// Bins
+		// Bins. can be removed prob
 		VkDeviceSize bufferSize = sizeof(Bin) * binCount;
 
 		val::AllocatedBuffer stagingBuffer = createStagingBuffer(bufferSize);
@@ -2330,6 +2391,27 @@ private:
 				});
 
 			copyBuffer(stagingBuffer.buffer, binBuffers[i].buffer, bufferSize);
+		}
+
+		stagingBuffer.dispose();
+		//
+
+		// Maps. can be removed prob
+		std::vector<Map> maps(binCount);
+		bufferSize = sizeof(Map) * binCount;
+
+		stagingBuffer = createStagingBuffer(bufferSize);
+		memcpy(stagingBuffer.mapped, maps.data(), (size_t)bufferSize);
+
+		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+		{
+			particleMapBuffers[i] = bufferAllocator.create({
+				bufferSize,
+				val::BufferUsage::Storage,
+				val::BufferLifetime::Static
+				});
+
+			copyBuffer(stagingBuffer.buffer, particleMapBuffers[i].buffer, bufferSize);
 		}
 
 		stagingBuffer.dispose();
@@ -2430,8 +2512,10 @@ private:
 		indirectDispatchData.g2pY = 1;
 		indirectDispatchData.g2pZ = 1;
 
-		indirectDispatchData.totalBins = totalUsedBins;
-		indirectDispatchData.nextTotalBins = 0;
+		indirectDispatchData.totalMapBins = totalUsedBins;
+		indirectDispatchData.totalParticleBins = totalUsedBins;
+		indirectDispatchData.nextTotalMapBins = 0;
+		indirectDispatchData.nextTotalParticleBins = totalUsedBins;
 
 		stagingBuffer = createStagingBuffer(bufferSize);
 		memcpy(stagingBuffer.mapped, &indirectDispatchData, (size_t)bufferSize);
@@ -2980,6 +3064,7 @@ private:
 		vkDestroyPipeline(device, registerparticlesComputePipeline, nullptr);
 		vkDestroyPipeline(device, eraseparticlesComputePipeline, nullptr);
 		vkDestroyPipeline(device, interactComputePipeline, nullptr);
+		vkDestroyPipeline(device, mapscatterComputePipeline, nullptr);
 
 		vkDestroyPipelineLayout(device, computePipelineLayout, nullptr);
 
@@ -3030,6 +3115,7 @@ private:
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
 			binBuffers[i].dispose();
+			particleMapBuffers[i].dispose();
 		}
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)

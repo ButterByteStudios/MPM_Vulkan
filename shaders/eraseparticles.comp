@@ -17,6 +17,12 @@ layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
 	Bin bins[];
 };
 
+layout(set = 2, std430, binding = BIND_MR) readonly buffer MapSSBOIn
+{
+	Map map[];
+};
+
+
 bool inCircle(vec2 pos, vec2 circlePos, float radius)
 {
     vec2 difference = circlePos - pos;
@@ -39,12 +45,16 @@ void main()
 {
 	uint pIndex = gl_LocalInvocationID.x;
     uint bIndex = gl_WorkGroupID.x;
-    uint particleCount = bins[bIndex].particleCount;
+    uint particleCount = map[bIndex].particleCount;
 
     if (pIndex >= particleCount)
         return;
 
-    vec2 particlePos = bins[bIndex].position[pIndex];
+    uint mapParticle = map[bIndex].map[pIndex];
+    uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+    uint mapPIndex = mapParticle & BIN_MASK;
+
+    vec2 particlePos = bins[mapBIndex].position[mapPIndex];
     bool erased;
 
     switch (tubo.eraserShape)
@@ -59,6 +69,6 @@ void main()
 
     if (erased)
     {
-        bins[bIndex].mass[pIndex] = 0.0;
+        bins[mapPIndex].mass[mapBIndex] = 0.0;
     }
 }

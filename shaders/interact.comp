@@ -20,6 +20,11 @@ layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
 	Bin bins[];
 };
 
+layout(set = 2, std430, binding = BIND_MR) readonly buffer MapSSBOIn
+{
+	Map map[];
+};
+
 layout( push_constant ) uniform PushConstants
 {
 	uint substep;
@@ -51,12 +56,16 @@ void main()
 {
 	uint pIndex = gl_LocalInvocationID.x;
     uint bIndex = gl_WorkGroupID.x;
-    uint particleCount = bins[bIndex].particleCount;
+    uint particleCount = map[bIndex].particleCount;
 
     if (pIndex >= particleCount)
         return;
+    
+    uint mapParticle = map[bIndex].map[pIndex];
+    uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+    uint mapPIndex = mapParticle & BIN_MASK;
 
-    vec2 particlePos = bins[bIndex].position[pIndex];
+    vec2 particlePos = bins[mapBIndex].position[mapPIndex];
     vec2 sourcePos = tubo.previousPos + (tubo.cellPos - tubo.previousPos) * (float(pc.substep) / float(pubo.substeps));
     
     float distance;
@@ -79,26 +88,26 @@ void main()
 
     vec2 velocityChange;
     vec2 difference = particlePos - sourcePos;
-    float mass = bins[bIndex].mass[pIndex];
+    float mass = bins[mapBIndex].mass[mapPIndex];
 
     // Maybe add gravity compensation
     switch (tubo.forceMode)
     {
         case 0:
-            bins[bIndex].momentum[pIndex] += dragVector * tubo.strength * (-distance / tubo.interactRadius) * pubo.dt * mass;
+            bins[mapBIndex].momentum[mapPIndex] += dragVector * tubo.strength * (-distance / tubo.interactRadius) * pubo.dt * mass;
             break;
         case 1:
-            bins[bIndex].momentum[pIndex] = (dragVector * pubo.invDt - pubo.speed * pubo.dt - vec2(0.0, -9.81) * pubo.dt) * mass;
+            bins[mapBIndex].momentum[mapPIndex] = (dragVector * pubo.invDt - pubo.speed * pubo.dt - vec2(0.0, -9.81) * pubo.dt) * mass;
             break;
         case 2:
-            bins[bIndex].momentum[pIndex] += outward * -distance / pubo.substeps * pubo.dx * pubo.invDt * mass; // Mass canceles out
+            bins[mapBIndex].momentum[mapPIndex] += outward * -distance / pubo.substeps * pubo.dx * pubo.invDt * mass; // Mass canceles out
             break;
         case 3:
             vec2 toCenter = normalize(-difference);
             vec2 tangent = vec2(-toCenter.y, toCenter.x);
             float accelerationVelocity = tubo.strength * pubo.dt; // Scale by distance?
 
-            bins[bIndex].momentum[pIndex] += tubo.strength * pubo.dt * tangent; // mass cancels out
+            bins[mapBIndex].momentum[mapPIndex] += tubo.strength * pubo.dt * tangent; // mass cancels out
             break;
     }
 }

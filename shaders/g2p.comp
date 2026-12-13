@@ -55,6 +55,11 @@ layout(set = 2, std430, binding = BIND_BR) buffer BinSSBOInOut
 	Bin bins[];
 };
 
+layout(set = 2, std430, binding = BIND_MR) buffer MapSSBOInOut
+{
+	Map map[];
+};
+
 layout(set = 0, std430, binding = BIND_GBO) buffer GridBlockOffsetSSBOInOut
 {
 	uint gridBlockOffset[];
@@ -83,8 +88,10 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
 	uint g2pY;
 	uint g2pZ;
 
-    uint totalBins;
-	uint nextTotalBins;
+    uint totalParticleBins;
+    uint totalMapBins;
+    uint nextTotalMapBins;
+    uint nextTotalParticleBins;
 };
 
 #define G2 (G * G)
@@ -173,107 +180,114 @@ void main()
 	
 	for (uint binInBlock = 0; binInBlock < binCount; binInBlock++)
 	{
-		uint binIndex = baseBin + binInBlock;
+		uint bIndex = baseBin + binInBlock;
 
-		uint binParticleCount = bins[binIndex].particleCount;
-		if (pIndex < binParticleCount && bins[binIndex].mass[pIndex] > 0)
+		uint binParticleCount = map[bIndex].particleCount;
+		if (pIndex >= binParticleCount)
+			continue;
+		
+		uint mapParticle = map[bIndex].map[pIndex];
+		uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+		uint mapPIndex = mapParticle & BIN_MASK;
+
+		if (bins[mapBIndex].mass[mapPIndex] <= 0)
+			continue;
+
+		vec2 cellPosition = bins[mapBIndex].position[mapPIndex];
+		float mass = bins[mapBIndex].mass[mapPIndex];
+
+		uvec2 coords = ivec2(cellPosition - 0.5);
+		uvec2 coordsInBlock = coords - blockCellCoords;
+		
+		vec2 d = coords - cellPosition;
+
+		float dx0 = d.x * dx;
+		float dx1 = fma(d.x, dx, dx);
+		float dx2 = fma(d.x, dx, dx + dx);
+
+		float dy0 = d.y * dx;
+		float dy1 = fma(d.y, dx, dx);
+		float dy2 = fma(d.y, dx, dx + dx);
+
+		vec3 wu = qw(d.x);
+		vec3 wv = qw(d.y);
+
+		mat3 w = outerProduct(wv, wu);
+
+		vec2 v00 = w[0][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 0)];
+		vec2 v10 = w[1][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 0)];
+		vec2 v20 = w[2][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 0)];
+
+		vec2 v01 = w[0][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 1)];
+		vec2 v11 = w[1][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 1)];
+		vec2 v21 = w[2][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 1)];
+
+		vec2 v02 = w[0][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 2)];
+		vec2 v12 = w[1][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 2)];
+		vec2 v22 = w[2][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 2)];
+
+		vec2 v = v00 + v10 + v20 + 
+				v01 + v11 + v21 + 
+				v02 + v12 + v22;
+
+		mat2 B = mat2(0);
+		B[0] = (v00 + v01 + v02) * dx0 +
+		 	(v10 + v11 + v12) * dx1 + 
+			(v20 + v21 + v22) * dx2;
+
+		B[1] = dy0 * (v00 + v10 + v20) +
+			dy1 * (v01 + v11 + v21) +
+			dy2 * (v02 + v12 + v22);
+
+		mat2 F = (mat2(1.0) + B * dtInvD) * bins[mapBIndex].F[mapPIndex];
+
+		// 2 outer node halos are off limits so particles stay in particle block territory
+		cellPosition = clamp(cellPosition + dt * v * invDx, 3, dimensions - 3);
+
+		bins[mapBIndex].position[mapPIndex] = cellPosition;
+
+		uint materialId = bins[mapBIndex].materialId[mapPIndex];
+		float rho = mats[materialId].params[I_RHO];
+
+		mat2 kirchoff;
+		float alpha;
+		
+		switch (mats[materialId].materialType) 
 		{
-			vec2 cellPosition = bins[binIndex].position[pIndex];
-			float mass = bins[binIndex].mass[pIndex];
-
-			uvec2 coords = ivec2(cellPosition - 0.5);
-			uvec2 coordsInBlock = coords - blockCellCoords;
-			
-			vec2 d = coords - cellPosition;
-
-			float dx0 = d.x * dx;
-			float dx1 = fma(d.x, dx, dx);
-			float dx2 = fma(d.x, dx, dx + dx);
-
-			float dy0 = d.y * dx;
-			float dy1 = fma(d.y, dx, dx);
-			float dy2 = fma(d.y, dx, dx + dx);
-
-			vec3 wu = qw(d.x);
-			vec3 wv = qw(d.y);
-
-			mat3 w = outerProduct(wv, wu);
-
-			vec2 v00 = w[0][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 0)];
-			vec2 v10 = w[1][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 0)];
-			vec2 v20 = w[2][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 0)];
-
-			vec2 v01 = w[0][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 1)];
-			vec2 v11 = w[1][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 1)];
-			vec2 v21 = w[2][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 1)];
-
-			vec2 v02 = w[0][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 2)];
-			vec2 v12 = w[1][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 2)];
-			vec2 v22 = w[2][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 2)];
-
-			vec2 v = v00 + v10 + v20 + 
-					v01 + v11 + v21 + 
-					v02 + v12 + v22;
-
-			mat2 B = mat2(0);
-			B[0] = (v00 + v01 + v02) * dx0 +
-			 	(v10 + v11 + v12) * dx1 + 
-				(v20 + v21 + v22) * dx2;
-
-			B[1] = dy0 * (v00 + v10 + v20) +
-				dy1 * (v01 + v11 + v21) +
-				dy2 * (v02 + v12 + v22);
-
-			mat2 F = (mat2(1.0) + B * dtInvD) * bins[binIndex].F[pIndex];
-
-			// 2 outer node halos are off limits so particles stay in particle block territory
-			cellPosition = clamp(cellPosition + dt * v * invDx, 3, dimensions - 3);
-
-			bins[binIndex].position[pIndex] = cellPosition;
-
-			uint materialId = bins[binIndex].materialId[pIndex];
-			float rho = mats[materialId].params[I_RHO];
-
-			mat2 kirchoff;
-			float alpha;
-			
-			switch (mats[materialId].materialType) 
-			{
-				case NEO_HOOKEAN:
-					kirchoff = neohookeanKirchoff(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU]);
-					break;
-				case NACC:
-					alpha = bins[binIndex].hardening[pIndex];
-					naccProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff);
-					bins[binIndex].hardening[pIndex] = alpha;
-					break;
-				case NADP:
-					alpha = bins[binIndex].hardening[pIndex];
-					druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
-					bins[binIndex].hardening[pIndex] = alpha;
-					break;
-			}
-
-			bins[binIndex].F[pIndex] = F;
-
-			coords = ivec2(cellPosition - 0.5);
-
-			float volume = mass / rho;
-			
-			bins[binIndex].affine[pIndex] = (mass * B - dt * volume * kirchoff) * invD;
-			bins[binIndex].momentum[pIndex] = v * mass;
-
-			uvec2 cellCoords = coords - 1u;
-			uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);
-
-			// Can be extracted from the cellsum kernel
-			if (atomicAdd(histogram[cellIndex >> 4], 1) == 0)
-				particleBlockOffsetW[atomicAdd(particleX, 1u)] = cellIndex >> 4;
-
-			// Relative to particle blocks, not gridblocks
-			// Its saying, particle at index partialMorton(x, y) is centered around cell (x + 2, y + 2)
-			bins[binIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[cellIndex], 1);
+			case NEO_HOOKEAN:
+				kirchoff = neohookeanKirchoff(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU]);
+				break;
+			case NACC:
+				alpha = bins[mapBIndex].hardening[mapPIndex];
+				naccProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff);
+				bins[mapBIndex].hardening[mapPIndex] = alpha;
+				break;
+			case NADP:
+				alpha = bins[mapBIndex].hardening[mapPIndex];
+				druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
+				bins[mapBIndex].hardening[mapPIndex] = alpha;
+				break;
 		}
+
+		bins[mapBIndex].F[mapPIndex] = F;
+
+		coords = ivec2(cellPosition - 0.5);
+
+		float volume = mass / rho;
+		
+		bins[mapBIndex].affine[mapPIndex] = (mass * B - dt * volume * kirchoff) * invD;
+		bins[mapBIndex].momentum[mapPIndex] = v * mass;
+
+		uvec2 cellCoords = coords - 1u;
+		uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);
+
+		// Can be extracted from the cellsum kernel
+		if (atomicAdd(histogram[cellIndex >> 4], 1) == 0)
+			particleBlockOffsetW[atomicAdd(particleX, 1u)] = cellIndex >> 4;
+
+		// Relative to particle blocks, not gridblocks
+		// Its saying, particle at index partialMorton(x, y) is centered around cell (x + 2, y + 2)
+		map[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[cellIndex], 1);
 	}
 
 	if (localIndex == 0)

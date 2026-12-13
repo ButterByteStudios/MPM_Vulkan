@@ -13,20 +13,26 @@ struct Bin
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] mass;
 	float[BIN_SIZE] hardening;
-	uint[BIN_SIZE] particleInCell;
 	uint[BIN_SIZE] materialId;
+};
+
+struct Map
+{
+	uint[BIN_SIZE] map;
+	uint[BIN_SIZE] particleInCell;
 	uint particleCount;
 };
 
-layout(set = 1, std430, binding = 0) readonly buffer BinSSBO1
+layout(set = 1, std430, binding = 0) readonly buffer BinSSBOIn
 {
-	Bin binsIn[];
+	Bin bins[];
 };
 
-layout(set = 1, std430, binding = 1) readonly buffer BinSSBO2
+layout(set = 1, std430, binding = 2) readonly buffer MapSSBOIn
 {
-	Bin binsOut[];
+	Map map[];
 };
+
 
 layout(set = 0, binding = 0) uniform ParameterUBO
 {
@@ -103,12 +109,12 @@ vec3 RgbToOklab(vec3 rgb)
 void main()
 {
 	int particle = gl_VertexIndex;
-	int bin = particle >> LOG2_BIN_SIZE;
-	uint particleInBin = particle & BIN_MASK;
-	uint particleCount = binsIn[bin].particleCount;
+	int bIndex = particle >> LOG2_BIN_SIZE;
+	uint pIndex = particle & BIN_MASK;
+	uint particleCount = map[bIndex].particleCount;
 	float cflSpeed = pubo.dx * pubo.invDt;
 
-	if (particleInBin >= particleCount)
+	if (pIndex >= particleCount)
 	{
 		gl_PointSize = 0.0;
 		// Map position from 0-dimensions to 0-1
@@ -117,15 +123,20 @@ void main()
 	}
 	else
 	{
-		gl_PointSize = 4.0;
+		gl_PointSize = 4.0; // Scale with volume of material point?
+
+		uint mapParticle = map[bIndex].map[pIndex];
+		uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+		uint mapPIndex = mapParticle & BIN_MASK;
+
 		// Map position from 0-dimensions to -0.5-0.5
-		vec2 pos = binsIn[bin].position[particleInBin] / pubo.dimensions - 0.5;
+		vec2 pos = bins[mapBIndex].position[mapPIndex] / pubo.dimensions - 0.5;
 		vec2 relative = pos - cam.pos;
 		vec2 scaled = relative * cam.zoom;
 		vec2 clipPos = scaled * 2.0;
 		gl_Position = vec4(clipPos.x * cam.invAspectRatio, -clipPos.y, 0.0, 1.0);
 
-		vec2 col = binsIn[bin].momentum[particleInBin] / binsIn[bin].mass[particleInBin];
+		vec2 col = bins[mapBIndex].momentum[mapPIndex] / bins[mapBIndex].mass[mapPIndex];
 
 		fragColor = OklabToRgb(vec3(max(length(col / cflSpeed * 30), 0.3), col / cflSpeed * 5));
 	}

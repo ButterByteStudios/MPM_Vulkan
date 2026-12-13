@@ -41,20 +41,24 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
 	uint g2pY;
 	uint g2pZ;
 	
-    uint totalBins;
-	uint nextTotalBins;
+    uint totalParticleBins;
+    uint totalMapBins;
+    uint nextTotalMapBins;
+    uint nextTotalParticleBins;
 };
 
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-    scatterX = nextTotalBins;
-	totalBins = nextTotalBins;
-	vertexCount = nextTotalBins * BIN_SIZE;
+    scatterX = nextTotalMapBins;
+	totalMapBins = nextTotalMapBins;
+	vertexCount = nextTotalMapBins * BIN_SIZE;
 	g2pX = particleX;
 
-	nextTotalBins = 0;
+	nextTotalMapBins = 0;
 	particleX = 0;
 	gridX = 0;
+
+	totalParticleBins = nextTotalParticleBins;
 }

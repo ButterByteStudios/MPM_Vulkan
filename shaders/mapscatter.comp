@@ -1,0 +1,73 @@
+#version 450
+
+#extension GL_ARB_shading_language_include: enable
+#include "global.glsl"
+
+layout(set = 0, std430, binding = BIND_H) readonly buffer BlockHistogramSSBO
+{
+	uint histogram[];
+};
+
+layout(set = 0, std430, binding = BIND_BO) readonly buffer BlockBinOffsetsSSBOIn
+{
+    uint binOffsets[];
+};
+
+layout(set = 2, std430, binding = BIND_BR) readonly buffer BinSSBOIn
+{
+	Bin binsIn[];
+};
+
+layout(set = 2, std430, binding = BIND_MR) readonly buffer MapSSBOIn
+{
+	Map mapIn[];
+};
+
+layout(set = 2, std430, binding = BIND_MW) writeonly buffer MapSSBOOut
+{
+	Map mapOut[];
+};
+
+layout(set = 0, std430, binding = BIND_CO) readonly buffer CellOffsetSSBOIn
+{
+	uint cellOffset[];
+};
+
+layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffsetSSBOIn
+{
+	uint particleBlockOffset[];
+};
+
+layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
+
+void main()
+{
+	uint bIndex = gl_WorkGroupID.x;
+	uint pIndex = gl_LocalInvocationID.x;
+
+	uint mapParticle = mapIn[bIndex].map[pIndex];
+    uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+    uint mapPIndex = mapParticle & BIN_MASK;
+
+	if (pIndex >= mapIn[bIndex].particleCount || binsIn[mapBIndex].mass[mapPIndex] <= 0.0)
+		return;
+
+	vec2 cellPos = binsIn[mapBIndex].position[mapPIndex];
+
+	// Find block index from pos = (floor(cellpos + 0.5) - 2) / 4
+	uint cellIndex = partialMorton(uint(cellPos.x - 1.5), uint(cellPos.y - 1.5));
+
+	uint particleInCell = mapIn[bIndex].particleInCell[pIndex];
+	uint offset = cellOffset[cellIndex] + particleInCell;
+	uint nextPIndex = offset & BIN_MASK;
+	uint binInBlock = offset >> LOG2_BIN_SIZE;
+	uint nextBIndex = binOffsets[cellIndex >> 4] + binInBlock;
+
+	mapOut[nextBIndex].map[nextPIndex] = mapParticle;
+
+	if (nextPIndex == 0)
+	{
+		// Use the total particles in the block and the current particle
+		mapOut[nextBIndex].particleCount = min(histogram[cellIndex >> 4] - (binInBlock << LOG2_BIN_SIZE), BIN_SIZE);
+	}
+}

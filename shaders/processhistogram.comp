@@ -48,8 +48,10 @@ layout(set = 0, std430, binding = BIND_ID) buffer ScatterIndirectOut
 	uint g2pY;
 	uint g2pZ;
 	
-    uint totalBins;
-	uint nextTotalBins;
+    uint totalParticleBins;
+    uint totalMapBins;
+    uint nextTotalMapBins;
+    uint nextTotalParticleBins;
 };
 
 // Very very very bad subgroup occupation. Fix
@@ -68,5 +70,5 @@ void main()
 
 	// Only for the active particleblocks. Offsets are unordered (theres no guaranteed particleblock order)
 	blockBinCount[block] = binCount;
-	blockBinOffsets[block] = atomicAdd(nextTotalBins, binCount);
+	blockBinOffsets[block] = atomicAdd(nextTotalMapBins, binCount);
 }
