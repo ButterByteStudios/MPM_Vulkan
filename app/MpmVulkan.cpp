@@ -320,7 +320,7 @@ private:
 	std::vector<val::AllocatedBuffer> eraserBuffers;
 	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 7;
+	uint32_t dimensions = 1 << 9;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -346,8 +346,8 @@ private:
 	float scrollSensitivity = 0.05f;
 
 	float dx = 8.0f / dimensions;
-	float dt = 0.00001f;
-	uint32_t substeps = 15;
+	float dt = 0.00005f;
+	uint32_t substeps = 30;
 	glm::vec2 cameraPos = glm::vec2(0.0);
 	float zoom = 1;
 	glm::vec2 accel = glm::vec2(0);
@@ -729,7 +729,7 @@ private:
 		{
 			int y = keyInput.isKeyDown(GLFW_KEY_W) - keyInput.isKeyDown(GLFW_KEY_S);
 			int x = keyInput.isKeyDown(GLFW_KEY_D) - keyInput.isKeyDown(GLFW_KEY_A);
-			accel = glm::vec2(x, y) * 20.0f / dx;
+			accel = glm::vec2(x, y) * 9.81f;
 
 			if (keyInput.wasKeyPressed(GLFW_KEY_SPACE))
 			{

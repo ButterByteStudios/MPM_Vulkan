@@ -78,13 +78,14 @@ void main()
     {
         for (int y = -1; y <= 1; y++)
         {
-            uvec2 sampleCellCoords = cellCoords + ivec2(x, y);
+           ivec2 sampleCellCoords = ivec2(cellCoords) + ivec2(x, y);
 
-            if (sampleCellCoords.x < 2 || sampleCellCoords.x >= pubo.dimensions - 2 ||
-                sampleCellCoords.y < 2 || sampleCellCoords.y >= pubo.dimensions - 2)
+            if (sampleCellCoords.x < 2 || sampleCellCoords.x >= int(pubo.dimensions) - 2 ||
+                sampleCellCoords.y < 2 || sampleCellCoords.y >= int(pubo.dimensions) - 2)
                 continue;
+
+            uvec2 particleBlockRelativeCoords = uvec2(sampleCellCoords - ivec2(2));
             
-            uvec2 particleBlockRelativeCoords = sampleCellCoords - 2u;
             uint cellIndex = partialMorton(particleBlockRelativeCoords.x, particleBlockRelativeCoords.y);
             uint particleCount = cellHistogram[cellIndex];
 
@@ -182,7 +183,7 @@ void main()
         bool down = cellY <= 4;
         bool up = cellY >= pubo.dimensions - 4;
 
-        vec2 acceleration = vec2(0, -9.81 * pubo.dt * pubo.invDx) + pubo.speed * pubo.dt;
+        vec2 acceleration = vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt;
 
         if (m == 0)
         {
