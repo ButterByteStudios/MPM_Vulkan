@@ -85,7 +85,7 @@ vec2 circleDistribution(vec2 random, float radius)
 
 vec2 squareDistribution(vec2 random, float radius)
 {
-    return (random - 0.5) * radius;
+    return (random - 0.5) * radius * 2.0;
 }
 
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
