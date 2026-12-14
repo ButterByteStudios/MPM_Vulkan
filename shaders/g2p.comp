@@ -35,14 +35,9 @@ layout(set = 0, std430, binding = BIND_GBF) buffer GridBlockFlagSSBOOut
 	uint gridBlockFlag[];
 };
 
-layout(set = 0, std430, binding = BIND_PBOR) buffer ParticleBlockOffsetReadSSBOIn
+layout(set = 0, std430, binding = BIND_PBO) writeonly buffer ParticleBlockOffsetSSBOOut
 {
-	uint particleBlockOffsetR[];
-};
-
-layout(set = 0, std430, binding = BIND_PBOW) buffer ParticleBlockOffsetWriteSSBOInOut
-{
-	uint particleBlockOffsetW[];
+	uint particleBlockOffset[];
 };
 
 layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
@@ -139,6 +134,7 @@ layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 // Index = a suffix denoting the prefix is a flattened index
 
 shared vec2 shVRGrid[GBlock];
+shared uvec2 shBlockCellCoords;
 
 void main()
 {
@@ -148,18 +144,21 @@ void main()
 	uint dimensions = pubo.dimensions;
 
 	uint pIndex = gl_LocalInvocationID.x;
-	uint particleBlock = particleBlockOffsetR[gl_WorkGroupID.x];
-	
-	uvec2 blockCoords = uvec2(compact1by1(particleBlock), compact1by1(particleBlock >> 1));
-	uvec2 blockCellCoords = blockCoords << LOG2_G;
+	uint bIndex = gl_WorkGroupID.x;
 
-	uint binCount = blockBinCount[particleBlock];
-
-	if (binCount == 0)
+	if (pIndex == 0)
 	{
-		return;
+		uint sampleParticle = map[bIndex].map[0];
+		shBlockCellCoords = uvec2(bins[sampleParticle >> LOG2_BIN_SIZE].position[sampleParticle & BIN_MASK] - 1.5) & ~0x3;
 	}
-	uint baseBin = blockBinOffsets[particleBlock];
+
+	barrier();
+
+	uint mapParticle = map[bIndex].map[pIndex];
+	uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
+	uint mapPIndex = mapParticle & BIN_MASK;
+
+	uvec2 blockCellCoords = shBlockCellCoords;
 
 	// Subblock x/y represent the subblock offsets determined by the bin
 	uint subblockIndex = pIndex >> 4; // pIndex / 16
@@ -168,32 +167,19 @@ void main()
 	uint localIndex = pIndex & 15u; // pIndex % 16
 
 	uint gridSubblockCellIndex = lossyMorton(blockCellCoords.x + subblockCellX, blockCellCoords.y + subblockCellY) + localIndex;
-	uint localSubblockIndex = pIndex;
 
-	shVRGrid[localSubblockIndex] = vGrid[gridSubblockCellIndex];
+	shVRGrid[pIndex] = vGrid[gridSubblockCellIndex];
 
 	float invD = 4.0 * invDx * invDx;
 	float dtInvD = dt * invD;
 
 	barrier();
-	
-	for (uint binInBlock = 0; binInBlock < binCount; binInBlock++)
+
+	uint binParticleCount = map[bIndex].particleCount;
+	if (pIndex < binParticleCount && bins[mapBIndex].mass[mapPIndex] > 0)
 	{
-		uint bIndex = baseBin + binInBlock;
-
-		uint binParticleCount = map[bIndex].particleCount;
-		if (pIndex >= binParticleCount)
-			continue;
-		
-		uint mapParticle = map[bIndex].map[pIndex];
-		uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
-		uint mapPIndex = mapParticle & BIN_MASK;
-
-		if (bins[mapBIndex].mass[mapPIndex] <= 0)
-			continue;
-
-		vec2 cellPosition = bins[mapBIndex].position[mapPIndex];
 		float mass = bins[mapBIndex].mass[mapPIndex];
+		vec2 cellPosition = bins[mapBIndex].position[mapPIndex];
 
 		uvec2 coords = ivec2(cellPosition - 0.5);
 		uvec2 coordsInBlock = coords - blockCellCoords;
@@ -231,7 +217,7 @@ void main()
 
 		mat2 B = mat2(0);
 		B[0] = (v00 + v01 + v02) * dx0 +
-		 	(v10 + v11 + v12) * dx1 + 
+			(v10 + v11 + v12) * dx1 + 
 			(v20 + v21 + v22) * dx2;
 
 		B[1] = dy0 * (v00 + v10 + v20) +
@@ -266,6 +252,9 @@ void main()
 				druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
 				bins[mapBIndex].hardening[mapPIndex] = alpha;
 				break;
+			case VON_MISES:
+				vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
+				break;
 		}
 
 		bins[mapBIndex].F[mapPIndex] = F;
@@ -282,12 +271,13 @@ void main()
 
 		// Can be extracted from the cellsum kernel
 		if (atomicAdd(histogram[cellIndex >> 4], 1) == 0)
-			particleBlockOffsetW[atomicAdd(particleX, 1u)] = cellIndex >> 4;
+			particleBlockOffset[atomicAdd(particleX, 1u)] = cellIndex >> 4;
 
 		// Relative to particle blocks, not gridblocks
 		// Its saying, particle at index partialMorton(x, y) is centered around cell (x + 2, y + 2)
 		map[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[cellIndex], 1);
 	}
+	
 
 	if (localIndex == 0)
 	{

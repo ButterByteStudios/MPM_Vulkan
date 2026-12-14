@@ -53,7 +53,7 @@ void main()
     scatterX = nextTotalMapBins;
 	totalMapBins = nextTotalMapBins;
 	vertexCount = nextTotalMapBins * BIN_SIZE;
-	g2pX = particleX;
+	g2pX = nextTotalMapBins;
 
 	nextTotalMapBins = 0;
 	particleX = 0;

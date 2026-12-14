@@ -47,7 +47,7 @@ layout(set = 0, std430, binding = BIND_GBO) buffer GridBlockOffsetSSBOOut
 	uint gridBlockOffset[];
 };
 
-layout(set = 0, std430, binding = BIND_PBOW) buffer ParticleBlockOffsetSSBOOut
+layout(set = 0, std430, binding = BIND_PBO) buffer ParticleBlockOffsetSSBOOut
 {
 	uint particleBlockOffset[];
 };

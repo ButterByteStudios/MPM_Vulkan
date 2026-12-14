@@ -38,7 +38,7 @@ layout(set = 0, std430, binding = BIND_CO) readonly buffer CellOffsetSSBOIn
 	uint cellOffset[];
 };
 
-layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffsetSSBOIn
+layout(set = 0, std430, binding = BIND_PBO) readonly buffer ParticleBlockOffsetSSBOIn
 {
 	uint particleBlockOffset[];
 };

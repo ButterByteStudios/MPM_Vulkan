@@ -1,7 +1,7 @@
 #version 450
 
 #extension GL_ARB_shading_language_include: enable
-#extension GL_KHR_shader_subgroup_shuffle_relative: enable
+#extension GL_KHR_shader_subgroup_clustered: enable
 #include "global.glsl"
 
 layout(set = 0, std430, binding = BIND_GBO) readonly buffer GridBlockOffsetSSBOIn
@@ -101,7 +101,6 @@ void main()
             uint binOffset = offset >> LOG2_BIN_SIZE;
             uint particleOffset = offset & BIN_MASK;
 
-            uvec2 particleBlockCoords = particleBlockRelativeCoords >> LOG2_G;
             uint baseBin = binOffsets[cellIndex >> 4] + binOffset;
 
             for (int i = 0; i < particleCount; i+=8)
@@ -170,17 +169,8 @@ void main()
     // -------8-------8
     // ---------------16
 
-    for (uint offset = 1; offset < 8; offset <<= 1)
-    {
-        vec2 previousMomentum = subgroupShuffleUp(v, offset);
-        float previousMass = subgroupShuffleUp(m, offset);
-
-        if (particleInstance >= offset)
-        {
-            v += previousMomentum;
-            m += previousMass;
-        }
-    }
+    v = subgroupClusteredAdd(v, 8);
+    m = subgroupClusteredAdd(m, 8);
 
     // Possibly extract max velocity from here somehow? maybe first get the block max with shared memory atomics and then the total max somehow. Could be with atomics
     if (particleInstance == 7u)

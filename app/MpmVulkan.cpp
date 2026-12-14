@@ -318,7 +318,7 @@ private:
 	val::AllocatedBuffer materialsBuffer; // add a framesinflight amount of material buffers in case it gets used in rendering
 	val::AllocatedBuffer materialStagingBuffer;
 	val::AllocatedBuffer gridBlockFlagBuffer;
-	std::vector<val::AllocatedBuffer> particleBlockOffsetBuffers; 
+	val::AllocatedBuffer particleBlockOffsetBuffer; 
 	val::AllocatedBuffer gridBlockOffsetBuffer;
 	val::AllocatedBuffer cellHistogramBuffer;
 	val::AllocatedBuffer cellOffsetBuffer;
@@ -580,7 +580,7 @@ private:
 			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("beta", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 1.0f, 0, "The cohesion parameter"),
-			uil::InputData("friction angle", uil::InputData::InputType::SLIDER_FLOAT, 1.0f, 90.0f, 40.0f, 0, "Internal friction angle"),
+			uil::InputData("friction angle", uil::InputData::InputType::SLIDER_FLOAT, 1.0f, 90.0f, 20.0f, 0, "Internal friction angle"),
 			uil::InputData("xi", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 4.0f, 0.8f, 0, "Hardening sensitivity parameter")
 		};
 		std::vector<uil::Conversion> naccConversions{
@@ -598,9 +598,9 @@ private:
 			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("Friction angle", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 20.0f, 0, "Initial friction angle without hardening"),
-			uil::InputData("hardening strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.4f, 0, "How much hardening affects the friction angle"),
-			uil::InputData("hardening rate", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.4f, 0, "How fast hardening changes with plastic deformation"),
-			uil::InputData("Offset", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 20.0f, 0, "Friction angle offset after fully hardening"),
+			uil::InputData("hardening strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How much hardening affects the friction angle"),
+			uil::InputData("hardening rate", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How fast hardening changes with plastic deformation"),
+			uil::InputData("Offset", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 5.0f, 0, "Friction angle offset after fully hardening"),
 		};
 		std::vector<uil::Conversion> nadpConversions{
 			[](const uil::Parameters& p) { return p[0]; }, // rho
@@ -612,10 +612,25 @@ private:
 			[](const uil::Parameters& p) { return glm::radians(p[6]); }, // h_3
 		};
 		materialsManager->addMaterialType("nadp plasticity", nadpInputs, nadpConversions);
+
+		std::vector<uil::InputData> vonMisesInputs{
+			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
+			uil::InputData("Yield strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0001f, 1000.0f, 30.0f, ImGuiSliderFlags_Logarithmic, "Resistance to plastic deformation in megapascal"),
+		};
+		std::vector<uil::Conversion> vonMisesConversions{
+			[](const uil::Parameters& p) { return p[0]; }, // rho
+			[](const uil::Parameters& p) { return p[1] / (3.0 - 6.0 * p[2]); }, // E and v to k
+			[](const uil::Parameters& p) { return p[1] / (2.0 + 2.0 * p[2]); }, // E and v to mu
+			[](const uil::Parameters& p) { return p[3] * 1000000.0f; }, // Megapascal to pascal
+		};
+		materialsManager->addMaterialType("Von-Mises plasticity", vonMisesInputs, vonMisesConversions);
 						
 		materialsManager->createMaterial(0);
 		materialsManager->createMaterial(1);
 		materialsManager->createMaterial(2);
+		materialsManager->createMaterial(3);
 
 		toolsManager.emplace(&materialsManager.value());
 		uiManager.emplace(uil::UIManager(&materialsManager.value(), &toolsManager.value()));
@@ -799,7 +814,7 @@ private:
 
 		// What semaphores to wait on and for what stages
 		VkSemaphore waitSemaphores[] = { computeFinishedSemaphores[currentFrame], imageAquireSemaphores[currentFrame] };
-		VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
+		VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
 
 		VkSubmitInfo graphicsSubmitInfo{};
 		graphicsSubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -1497,10 +1512,10 @@ private:
 	{
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> substepSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12.0f / 12.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 11.0f / 11.0f }
 		};
 
-		substepComputeDescriptorAllocator.initPool(device, 2 * 12, substepSizes);
+		substepComputeDescriptorAllocator.initPool(device, 2 * 11, substepSizes);
 
 		dsl::DescriptorLayoutBuilder substepBuilder{};
 		substepBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // V
@@ -1514,7 +1529,6 @@ private:
 		substepBuilder.addBinding(8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CH
 		substepBuilder.addBinding(9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBO
 		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CO
-		substepBuilder.addBinding(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // PBOW
 
 		substepBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, substepComputeDescriptorSetLayout);
 
@@ -1526,7 +1540,7 @@ private:
 		for (size_t i = 0; i < 2; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 12> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 11> descriptorWrites{};
 
 			VkDescriptorBufferInfo vBufferInfo{};
 			vBufferInfo.buffer = vBuffer.buffer;
@@ -1626,10 +1640,10 @@ private:
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &gridBlockFlagBufferInfo;
 
-			VkDescriptorBufferInfo particleBlockOffsetReadBufferInfo{};
-			particleBlockOffsetReadBufferInfo.buffer = particleBlockOffsetBuffers[i].buffer;
-			particleBlockOffsetReadBufferInfo.offset = 0;
-			particleBlockOffsetReadBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
+			VkDescriptorBufferInfo particleBlockOffsetBufferInfo{};
+			particleBlockOffsetBufferInfo.buffer = particleBlockOffsetBuffer.buffer;
+			particleBlockOffsetBufferInfo.offset = 0;
+			particleBlockOffsetBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
 
 			binding = 7;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1638,7 +1652,7 @@ private:
 			descriptorWrites[binding].dstArrayElement = 0;
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &particleBlockOffsetReadBufferInfo;
+			descriptorWrites[binding].pBufferInfo = &particleBlockOffsetBufferInfo;
 
 			VkDescriptorBufferInfo cellHistogramBufferInfo{};
 			cellHistogramBufferInfo.buffer = cellHistogramBuffer.buffer;
@@ -1681,20 +1695,6 @@ private:
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &cellOffsetBufferInfo;
-
-			VkDescriptorBufferInfo particleBlockOffsetWriteBufferInfo{};
-			particleBlockOffsetWriteBufferInfo.buffer = particleBlockOffsetBuffers[(i + 1) % 2].buffer;
-			particleBlockOffsetWriteBufferInfo.offset = 0;
-			particleBlockOffsetWriteBufferInfo.range = sizeof(uint32_t) * paddedGridBlockCount;
-
-			binding = 11;
-			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
-			descriptorWrites[binding].dstBinding = binding;
-			descriptorWrites[binding].dstArrayElement = 0;
-			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &particleBlockOffsetWriteBufferInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -2337,7 +2337,6 @@ private:
 	{
 		binBuffers.resize(MAX_FRAMES_IN_FLIGHT);
 		particleMapBuffers.resize(MAX_FRAMES_IN_FLIGHT);
-		particleBlockOffsetBuffers.resize(2);
 
 		//float pi = 3.14159265358979323846f;
 		//float worldR = size * (dimensions / 2) * dx;
@@ -2608,16 +2607,13 @@ private:
 		stagingBuffer = createStagingBuffer(bufferSize);
 		memcpy(stagingBuffer.mapped, pOffsets.data(), (size_t)bufferSize);
 
-		for (size_t i = 0; i < 2; i++)
-		{
-			particleBlockOffsetBuffers[i] = bufferAllocator.create({
-				bufferSize,
-				val::BufferUsage::Storage,
-				val::BufferLifetime::Static
-				});
+		particleBlockOffsetBuffer = bufferAllocator.create({
+			bufferSize,
+			val::BufferUsage::Storage,
+			val::BufferLifetime::Static
+			});
 
-			copyBuffer(stagingBuffer.buffer, particleBlockOffsetBuffers[i].buffer, bufferSize);
-		}
+		copyBuffer(stagingBuffer.buffer, particleBlockOffsetBuffer.buffer, bufferSize);
 
 		stagingBuffer.dispose();
 		//
@@ -3131,11 +3127,6 @@ private:
 		vkDestroyDescriptorSetLayout(device, mapDescriptorSetLayout, nullptr);
 		vkDestroyDescriptorSetLayout(device, binDescriptorSetLayout, nullptr);
 
-		for (size_t i = 0; i < 2; i++)
-		{
-			particleBlockOffsetBuffers[i].dispose();
-		}
-
 		vBuffer.dispose();
 		histogramBuffer.dispose();
 		binCountBuffer.dispose();
@@ -3147,6 +3138,7 @@ private:
 		cellHistogramBuffer.dispose();
 		gridBlockOffsetBuffer.dispose();
 		cellOffsetBuffer.dispose();
+		particleBlockOffsetBuffer.dispose();
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{

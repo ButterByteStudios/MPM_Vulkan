@@ -18,14 +18,9 @@ layout(set = 0, std430, binding = BIND_CH) writeonly buffer CellHistogramSSBOOut
 	uint cellHistogram[];
 };
 
-layout(set = 0, std430, binding = BIND_PBOR) writeonly buffer ParticleBlockOffsetSSBOOut
+layout(set = 0, std430, binding = BIND_PBO) readonly buffer ParticleBlockOffsetSSBOIn
 {
-	uint particleBlockOffsetR[];
-};
-
-layout(set = 0, std430, binding = BIND_PBOW) readonly buffer ParticleBlockOffsetSSBOIn
-{
-	uint particleBlockOffsetW[];
+	uint particleBlockOffset[];
 };
 
 layout(set = 0, std430, binding = BIND_GBO) readonly buffer GridBlockOffsetSSBOIn
@@ -66,20 +61,21 @@ layout(local_size_x = 16, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-	uint particleBlock = particleBlockOffsetW[gl_WorkGroupID.x];
-
 	// Clear cell things
 	if (gl_WorkGroupID.x < particleX)
 	{
+		uint particleBlock = particleBlockOffset[gl_WorkGroupID.x];
+
 		cellHistogram[(particleBlock << 4) + gl_LocalInvocationID.x] = 0;
 
 		if (gl_LocalInvocationID.x == 0)
 		{
-			particleBlockOffsetR[particleBlock] = 0;
 			histogram[particleBlock] = 0;
 		}
 	}
 
 	if (gl_LocalInvocationID.x == 0)
+	{
 		gridBlockFlag[gridBlockOffset[gl_WorkGroupID.x]] = 0;
+	}
 }

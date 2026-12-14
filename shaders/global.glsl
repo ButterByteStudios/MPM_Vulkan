@@ -5,11 +5,10 @@
 #define BIND_ID (4)
 #define BIND_MAT (5)
 #define BIND_GBF (6)
-#define BIND_PBOR (7)
+#define BIND_PBO (7)
 #define BIND_CH (8)
 #define BIND_GBO (9)
 #define BIND_CO (10)
-#define BIND_PBOW (11)
 
 
 #define BIND_PUBO (0)
@@ -33,6 +32,7 @@
 #define NEO_HOOKEAN (0)
 #define NACC (1)
 #define NADP (2)
+#define VON_MISES (3)
 
 
 #define G (4)
@@ -49,6 +49,7 @@
 
 #define I_BETA (3)
 #define I_H0 (3)
+#define I_TAU_Y (3)
 
 #define I_M (4)
 #define I_H1 (4)
@@ -85,6 +86,12 @@ struct Material
 	float[8] params;
 	int materialType;
 };
+
+layout( push_constant ) uniform PushConstants
+{
+	uint substep;
+	bool scatter;
+} pc;
 
 layout(set = 1, binding = BIND_PUBO) uniform ParameterUBO
 {

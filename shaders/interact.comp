@@ -25,11 +25,6 @@ layout(set = 2, std430, binding = BIND_MR) readonly buffer MapSSBOIn
 	Map map[];
 };
 
-layout( push_constant ) uniform PushConstants
-{
-	uint substep;
-} pc;
-
 void distanceCircle(vec2 pos, vec2 circlePos, float radius, out float signedDistance, out vec2 outward)
 {
     signedDistance = length(pos - circlePos) - radius;
