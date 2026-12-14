@@ -85,12 +85,14 @@ struct Material
 {
 	float[8] params;
 	int materialType;
+	float r;
+	float g;
+	float b;
 };
 
 layout( push_constant ) uniform PushConstants
 {
 	uint substep;
-	bool scatter;
 } pc;
 
 layout(set = 1, binding = BIND_PUBO) uniform ParameterUBO

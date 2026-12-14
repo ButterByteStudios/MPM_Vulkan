@@ -1198,7 +1198,8 @@ private:
 	{
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> sizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2.0f / 2.0f }
+			{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2.0f / 3.0f },
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1.0f / 3.0f }
 		};
 
 		graphicsDescriptorAllocator.initPool(device, MAX_FRAMES_IN_FLIGHT * 3, sizes);
@@ -1206,6 +1207,7 @@ private:
 		dsl::DescriptorLayoutBuilder builder{};
 		builder.addBinding(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
 		builder.addBinding(1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
+		builder.addBinding(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 
 		builder.build(device, VK_SHADER_STAGE_VERTEX_BIT, graphicsDescriptorSetLayout);
 
@@ -1216,7 +1218,7 @@ private:
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
-			std::vector<VkWriteDescriptorSet> descriptorWrites(2);
+			std::vector<VkWriteDescriptorSet> descriptorWrites(3);
 
 			VkDescriptorBufferInfo parameterBufferInfo{};
 			parameterBufferInfo.buffer = parameterBuffers[i].buffer;
@@ -1243,6 +1245,19 @@ private:
 			descriptorWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 			descriptorWrites[1].descriptorCount = 1;
 			descriptorWrites[1].pBufferInfo = &cameraBufferInfo;
+
+			VkDescriptorBufferInfo materialsBufferInfo{};
+			materialsBufferInfo.buffer = materialsBuffer.buffer;
+			materialsBufferInfo.offset = 0;
+			materialsBufferInfo.range = sizeof(uil::MaterialLayout) * MAX_MATERIAL_COUNT;
+
+			descriptorWrites[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[2].dstSet = graphicsDescriptorSets[i];
+			descriptorWrites[2].dstBinding = 2;
+			descriptorWrites[2].dstArrayElement = 0;
+			descriptorWrites[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[2].descriptorCount = 1;
+			descriptorWrites[2].pBufferInfo = &materialsBufferInfo;
 
 			vkUpdateDescriptorSets(device, (uint32_t)descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}

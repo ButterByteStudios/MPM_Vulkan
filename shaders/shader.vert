@@ -23,6 +23,15 @@ struct Map
 	uint particleCount;
 };
 
+struct Material
+{
+	float[8] params;
+	int materialType;
+	float r;
+	float g;
+	float b;
+};
+
 layout(set = 2, std430, binding = 0) readonly buffer BinSSBOIn
 {
 	Bin bins[];
@@ -54,6 +63,11 @@ layout(set = 0, binding = 1) uniform CameraUBO
 	float invAspectRatio;
 	float zoom;
 } cam;
+
+layout(set = 0, std430, binding = 2) readonly buffer MaterialsSSBOIn
+{
+	Material mats[];
+};
 
 layout(location = 0) out vec3 fragColor;
 
@@ -123,11 +137,15 @@ void main()
 	}
 	else
 	{
-		gl_PointSize = 4.0; // Scale with volume of material point?
-
 		uint mapParticle = map[bIndex].map[pIndex];
 		uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
 		uint mapPIndex = mapParticle & BIN_MASK;
+
+		uint matId = bins[mapBIndex].materialId[mapPIndex];
+		float mass = bins[mapBIndex].mass[mapPIndex];
+		float volume = mass / mats[matId].params[0];
+
+		gl_PointSize = min(sqrt(volume * pubo.invDx * pubo.invDx * 0.31830987) * cam.zoom * 0.25, 50.0);
 
 		// Map position from 0-dimensions to -0.5-0.5
 		vec2 pos = bins[mapBIndex].position[mapPIndex] / pubo.dimensions - 0.5;
@@ -136,8 +154,13 @@ void main()
 		vec2 clipPos = scaled * 2.0;
 		gl_Position = vec4(clipPos.x * cam.invAspectRatio, -clipPos.y, 0.0, 1.0);
 
-		vec2 col = bins[mapBIndex].momentum[mapPIndex] / bins[mapBIndex].mass[mapPIndex];
+		vec2 col = bins[mapBIndex].momentum[mapPIndex] / mass;
+		vec3 velColor = vec3(min(length(col / cflSpeed * 30), 1), clamp(col / cflSpeed * 5, -0.5, 0.5));
 
-		fragColor = OklabToRgb(vec3(max(length(col / cflSpeed * 30), 0.3), col / cflSpeed * 5));
+		//fragColor = OklabToRgb(vec3(max(length(col / cflSpeed * 30), 0.3), col / cflSpeed * 5));
+
+		vec3 matColor = RgbToOklab(vec3(mats[matId].r, mats[matId].g, mats[matId].b));
+
+		fragColor = matColor.x == 1 ? OklabToRgb(matColor) : OklabToRgb(mix(matColor, vec3(max(velColor.x, matColor.x), velColor.y, velColor.z), max(velColor.x - matColor.x, 0.0) / (1.0 - matColor.x)));
 	}
 }

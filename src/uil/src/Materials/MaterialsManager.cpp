@@ -4,7 +4,6 @@
 #include <functional>
 #include <array>
 #include <vector>
-#include <imgui.h>
 
 namespace uil
 {
@@ -94,7 +93,7 @@ namespace uil
 
         ImGui::PushID(uiId);
         uiId++;
-        if (ImGui::TreeNode((name + "###00").c_str()))
+        if (ImGui::TreeNode(name.c_str()))
         {
             uint32_t selectedIndex = mat.materialTypeIndex;
 
@@ -144,9 +143,13 @@ namespace uil
                 changed |= materialTypes[mat.materialTypeIndex].inputs[i].renderInput(&mat.params[i], uiId);
             }
 
+            changed |= ImGui::ColorPicker3("##MatColor##5", (float*)&mat.color, ImGuiColorEditFlags_PickerHueBar | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoAlpha);
+
             ImGui::TreePop();
         }
         ImGui::PopID();
+
+        uiId++;
 
         return changed;
     }
@@ -167,6 +170,10 @@ namespace uil
         {
             layout.params[i] = conversions[i](mat.params);
         }
+
+        layout.r = mat.color.x;
+        layout.g = mat.color.y;
+        layout.b = mat.color.z;
 
         return layout;
     }

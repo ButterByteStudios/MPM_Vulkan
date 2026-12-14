@@ -42,14 +42,13 @@ namespace uil
         if (continuousDraw)
             areaFactor += 1;
 
-        float realArea = rectangleArea + brushArea;
         uint32_t particleCount = static_cast<uint32_t>(static_cast<float>(particleDensity) * brushArea * areaFactor);
 
         gpuData.particleCount = particleCount;
         gpuData.seed = seed;
         gpuData.brushRadius = brushRadius;
         gpuData.brushShape = brushShape;
-        gpuData.mass = realArea / static_cast<float>(particleCount) * materialsManager->items[materialId].mat.params[0];
+        gpuData.mass = (rectangleArea + (continuousDraw ? brushArea : 0.0)) / static_cast<float>(particleCount) * materialsManager->items[materialId].mat.params[0];
         gpuData.materialId = materialId;
         gpuData.hardening = -hardening;
 

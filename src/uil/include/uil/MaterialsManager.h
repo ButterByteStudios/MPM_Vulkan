@@ -5,6 +5,7 @@
 #include <functional>
 #include <array>
 #include <vector>
+#include <imgui.h>
 
 namespace uil
 {
@@ -33,7 +34,7 @@ namespace uil
 		bool renderInput(void* param, uint32_t& uiId);
 	};
 
-	struct alignas(4) MaterialLayout
+	struct alignas(16) MaterialLayout
 	{
 		// i0 = rho
 		// i1 = 0: lambda, 1: k
@@ -43,6 +44,9 @@ namespace uil
 		// i5 = 1: xi
 		float params[8];
 		int materialType;
+		float r;
+		float g;
+		float b;
 	};
 
 	using Parameters = std::array<float, 8>;
@@ -52,6 +56,7 @@ namespace uil
 	class Material
 	{
 	public:
+		ImVec4 color = ImVec4(1, 1, 1, 1);
 		Parameters params;
 		uint32_t materialTypeIndex;
 
