@@ -87,12 +87,13 @@ namespace uil
     {
     }
 
-    bool MaterialInstance::renderInstance(uint32_t& uiId, std::vector<MaterialType>& materialTypes, std::vector<std::string>& typeNames)
+    bool MaterialInstance::renderInstance(std::vector<MaterialType>& materialTypes, std::vector<std::string>& typeNames)
     {
         bool changed = false;
 
-        ImGui::PushID(uiId);
-        uiId++;
+        ImGui::PushID(id);
+        uint32_t uiId = 0;
+
         if (ImGui::TreeNode(name.c_str()))
         {
             uint32_t selectedIndex = mat.materialTypeIndex;
@@ -148,8 +149,6 @@ namespace uil
             ImGui::TreePop();
         }
         ImGui::PopID();
-
-        uiId++;
 
         return changed;
     }

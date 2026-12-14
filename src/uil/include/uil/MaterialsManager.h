@@ -84,7 +84,7 @@ namespace uil
 	{
 	public:
 		MaterialInstance(uint32_t id, Material mat);
-		bool renderInstance(uint32_t& uiId, std::vector<MaterialType>& materialTypes, std::vector<std::string>& typeNames);
+		bool renderInstance(std::vector<MaterialType>& materialTypes, std::vector<std::string>& typeNames);
 
 		Material mat;
 		std::string name;

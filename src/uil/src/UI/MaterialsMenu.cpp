@@ -42,7 +42,7 @@ namespace uil
                 ImGui::PushID(uiId);
                 uiId++;
 
-                if (manager->items[n].renderInstance(uiId, manager->materialTypes, manager->typeNames))
+                if (manager->items[n].renderInstance(manager->materialTypes, manager->typeNames))
                 {
                     manager->updateMaterialLayout(n);
                 }
