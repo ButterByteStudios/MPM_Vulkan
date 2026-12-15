@@ -16,6 +16,9 @@ namespace uil
 		float mass = 0;
 		uint32_t materialId = 0;
 		float hardening = 0;
+		float angle = 0;
+		uint32_t brushType = 0;
+		float brushArea = 0;
 	};
 
 	struct EraserToolData

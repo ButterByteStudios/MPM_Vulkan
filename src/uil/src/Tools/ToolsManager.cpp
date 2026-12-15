@@ -22,16 +22,8 @@ namespace uil
 		dirty = false;
 	}
 
-	void uil::ToolsManager::initializeTool()
-	{
-		currentTool->disable();
-		currentTool->enable();
-	}
-
 	void uil::ToolsManager::setTool(uint32_t toolId)
 	{
-		setDirty();
-
 		currentTool->disable();
 
 		switch (toolId)
@@ -59,12 +51,12 @@ namespace uil
 		return currentTool->getGPUData();
 	}
 
-	void uil::ToolsManager::handleInput(glm::vec2 cellPos)
+	void uil::ToolsManager::handleInput(glm::vec2 cellPos, float dx)
 	{
 		if (currentTool != &emptyTool)
 		{
-			currentTool->handleInput(cellPos);
-			setDirty();
+			if (currentTool->handleInput(cellPos, dx))
+				setDirty();
 		}
 	}
 }

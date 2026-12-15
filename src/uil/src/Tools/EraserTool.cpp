@@ -6,22 +6,23 @@
 
 namespace uil
 {
-    uil::EraserTool::EraserTool()
+    bool uil::EraserTool::active()
     {
+        return strokeActive;
     }
 
-    void uil::EraserTool::enable()
+    void uil::EraserTool::startStroke(glm::vec2 cellPos, float dx)
     {
-
+        strokeActive = true;
     }
 
-    void uil::EraserTool::disable()
+    void uil::EraserTool::endStroke(glm::vec2 cellPos, float dx)
     {
-        gpuData = std::monostate{};
+        strokeActive = false;
     }
 
     // Add two point handling
-    void uil::EraserTool::handleInput(glm::vec2 cellPos)
+    bool uil::EraserTool::handleInput(glm::vec2 cellPos, float dx)
     {
         EraserToolData gpuData{};
 
@@ -30,6 +31,8 @@ namespace uil
         gpuData.eraserShape = eraserShape;
 
         this->gpuData = gpuData;
+
+        return true;
     }
 
     ToolGPUData uil::EraserTool::getGPUData()

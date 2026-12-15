@@ -55,6 +55,7 @@ layout(set = 0, binding = 0) uniform ParameterUBO
 	uint gridBlocks;
 	float dt;
 	float invDt;
+	uint substeps;
 } pubo;
 
 layout(set = 0, binding = 1) uniform CameraUBO
@@ -62,6 +63,7 @@ layout(set = 0, binding = 1) uniform CameraUBO
 	vec2 pos;
 	float invAspectRatio;
 	float zoom;
+	float toPixels;
 } cam;
 
 layout(set = 0, std430, binding = 2) readonly buffer MaterialsSSBOIn
@@ -143,9 +145,11 @@ void main()
 
 		uint matId = bins[mapBIndex].materialId[mapPIndex];
 		float mass = bins[mapBIndex].mass[mapPIndex];
-		float volume = mass / mats[matId].params[0];
+		float cellArea = mass / mats[matId].params[0] * pubo.invDx * pubo.invDx;
+		float cellDiameter = 2.0 * sqrt(cellArea * 0.31830987);
+		float pixelDiameter = cellDiameter * cam.toPixels * cam.zoom;
 
-		gl_PointSize = min(sqrt(volume * pubo.invDx * pubo.invDx * 0.31830987) * cam.zoom * 0.25, 50.0);
+		gl_PointSize = min(pixelDiameter, 50.0);
 
 		// Map position from 0-dimensions to -0.5-0.5
 		vec2 pos = bins[mapBIndex].position[mapPIndex] / pubo.dimensions - 0.5;

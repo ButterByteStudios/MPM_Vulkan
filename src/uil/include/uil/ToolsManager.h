@@ -18,9 +18,7 @@ namespace uil
 
 		void setTool(uint32_t toolId);
 
-		void handleInput(glm::vec2 cellPos);
-
-		void initializeTool();
+		void handleInput(glm::vec2 cellPos, float dx);
 
 		ToolGPUData getToolStruct();
 

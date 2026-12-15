@@ -91,6 +91,7 @@ struct alignas(8) CameraUBO
 	glm::vec2 pos;
 	float aspectRatio;
 	float zoom;
+	float toPixels;
 };
 
 struct IndirectDispatchData
@@ -743,12 +744,17 @@ private:
 
 			if (mouseInput.wasButtonPressed(GLFW_MOUSE_BUTTON_LEFT))
 			{
-				toolsManager->initializeTool();
+				toolsManager->currentTool->startStroke(cellspaceMousePos, dx);
+			}
+
+			if (mouseInput.wasButtonReleased(GLFW_MOUSE_BUTTON_LEFT))
+			{
+				toolsManager->currentTool->endStroke(cellspaceMousePos, dx);
 			}
 
 			if (mouseInput.isButtonDown(GLFW_MOUSE_BUTTON_LEFT))
 			{
-				toolsManager->handleInput(cellspaceMousePos);
+				toolsManager->handleInput(cellspaceMousePos, dx);
 			}
 		}
 
@@ -857,6 +863,9 @@ private:
 
 	void updateUniformBuffer(uint32_t currentImage)
 	{
+		int width, height;
+		glfwGetFramebufferSize(window, &width, &height);
+
 		ParameterUBO pUBO{};
 		pUBO.dx = dx;
 		pUBO.invDx = 1.0f / dx;
@@ -872,32 +881,29 @@ private:
 
 		memcpy(parameterBuffers[currentImage].mapped, &pUBO, sizeof(pUBO));
 
-		int width, height;
-		glfwGetFramebufferSize(window, &width, &height);
-
 		CameraUBO cUBO{};
 		cUBO.aspectRatio = (float)height / (float)width;
 		cUBO.pos = cameraPos;
 		cUBO.zoom = zoom;
+		cUBO.toPixels = (float)height / (float)dimensions;
 
 		memcpy(cameraBuffers[currentImage].mapped, &cUBO, sizeof(cUBO));
 
-		size_t toolIndex = toolsManager->currentTool->getGPUData().index();
-		if (toolsManager->isDirty() && toolIndex == 1)
+		if (toolsManager->isDirty() && toolsManager->currentTool == &toolsManager->brushTool)
 		{
 			uil::BrushToolData data = std::get<1>(toolsManager->currentTool->getGPUData());
 
 			memcpy(brushBuffers[currentImage].mapped, &data, sizeof(data));
 		}
 
-		if (toolsManager->isDirty() && toolIndex == 2)
+		if (toolsManager->isDirty() && toolsManager->currentTool == &toolsManager->eraserTool)
 		{
 			uil::EraserToolData data = std::get<2>(toolsManager->currentTool->getGPUData());
 
 			memcpy(eraserBuffers[currentImage].mapped, &data, sizeof(data));
 		}
 
-		if (toolsManager->isDirty() && toolIndex == 3)
+		if (toolsManager->isDirty() && toolsManager->currentTool == &toolsManager->interactTool)
 		{
 			uil::InteractToolData data = std::get<3>(toolsManager->currentTool->getGPUData());
 
@@ -2097,12 +2103,12 @@ private:
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 2, 1, &mapDescriptorSets[currentMap], 0, nullptr);
 			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipelineLayout, 3, 1, &binDescriptorSets[currentBin], 0, nullptr);
 
-			PushConstants constants;
+			PushConstants constants{};
 			constants.substep = i;
 
 			vkCmdPushConstants(commandBuffer, computePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConstants), &constants);
 
-			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 2)
+			if (toolsManager->isDirty() && toolsManager->currentTool == &toolsManager->eraserTool && toolsManager->currentTool->active())
 			{
 				scatter = true;
 				toolsManager->setClean();
@@ -2133,7 +2139,7 @@ private:
 				0, nullptr
 			);
 
-			if (toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 1)
+			if (toolsManager->isDirty() && toolsManager->currentTool == &toolsManager->brushTool && toolsManager->currentTool->active())
 			{
 				scatter = true;
 				toolsManager->setClean();
@@ -2153,7 +2159,7 @@ private:
 				);
 			}
 
-			if (!pausedSimulation && toolsManager->isDirty() && toolsManager->currentTool->getGPUData().index() == 3)
+			if (!pausedSimulation && toolsManager->isDirty() && toolsManager->currentTool == &toolsManager->interactTool && toolsManager->currentTool->active())
 			{
 				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, interactComputePipeline);
 				vkCmdDispatchIndirect(commandBuffer, indirectDispatchBuffer.buffer, 0);

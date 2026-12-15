@@ -12,5 +12,5 @@ void main()
     if (dist > 0.5)
         discard;
 
-    outColor = vec4(fragColor, 1 - smoothstep(0.3, 0.5, dist));
+    outColor = vec4(fragColor, 1 - smoothstep(0.45, 0.5, dist));
 }

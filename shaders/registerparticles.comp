@@ -15,6 +15,9 @@ layout(set = 1, binding = BIND_BUBO) uniform ToolUBO
     float mass;
     uint materialId;
     float hardening;
+    float angle;
+    uint brushType;
+    float brushArea;
 } tubo;
 
 layout(set = 0, std430, binding = BIND_H) writeonly buffer BlockHistogramSSBOOut
@@ -81,6 +84,14 @@ layout(set = 0, std430, binding = BIND_ID) buffer IndirectOut
     uint nextTotalMapBins;
 };
 
+
+vec2 rotate(vec2 vec, float angle)
+{
+    float c = cos(angle);
+    float s = sin(angle);
+    return vec2(vec.x * c - vec.y * s, vec.x * s + vec.y * c);
+}
+
 vec2 circleDistribution(vec2 random, float radius)
 {
     const float pi2 = 6.2831854820251465;
@@ -89,9 +100,33 @@ vec2 circleDistribution(vec2 random, float radius)
     return vec2(cos(angle), sin(angle)) * r;
 }
 
-vec2 squareDistribution(vec2 random, float radius)
+vec2 halfCircleDistribution(vec2 random, float radius, float angle)
 {
-    return (random - 0.5) * radius * 2.0;
+    const float pi = 3.14159265;
+    float r = radius * sqrt(random.x);
+	float ang = (random.y - 0.5) * pi + angle;
+    return vec2(cos(ang), sin(ang)) * r;
+}
+
+vec2 halfSquareDistribution(vec2 random, float radius, float angle)
+{
+    return rotate(vec2(random.x * radius, (random.y - 0.5) * radius * 2.0), angle);
+}
+
+vec2 squareDistribution(vec2 random, float radius, float angle)
+{
+    return rotate((random - 0.5) * radius * 2.0, angle);
+}
+
+vec2 rectangleDistribution(vec2 random, float radius, vec2 p1, vec2 p2)
+{
+    vec2 aToB = p2 - p1;
+    float len = length(aToB);
+    vec2 dir = aToB / len;
+
+    vec2 tangent = vec2(-dir.y, dir.x);
+
+    return p1 + dir * (len * random.x) + tangent * (random.y - 0.5) * 2.0 * radius;
 }
 
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
@@ -113,22 +148,33 @@ void main()
         return;
 
     // Calculate particle positions uniformly and randomly in the brush
-    vec2 random = hash22(uvec2(gl_GlobalInvocationID.x, tubo.seed));
+    vec3 random = hash32(uvec2(gl_GlobalInvocationID.x, tubo.seed));
 
-    vec2 cellPosition = tubo.previousPos + (tubo.pos - tubo.previousPos) * (float(gl_GlobalInvocationID.x) / float(tubo.particleCount));
-
-    switch (tubo.brushShape)
+    vec2 cellPosition;
+    
+    switch (tubo.brushType)
     {
-        case CIRCLE:
-            cellPosition += circleDistribution(random, tubo.brushSize);
+        case 0: // stamp
+            cellPosition = tubo.previousPos + (tubo.pos - tubo.previousPos) * (float(gl_GlobalInvocationID.x) / float(tubo.particleCount));
+
+            switch (tubo.brushShape)
+            {
+                case CIRCLE:
+                    cellPosition += circleDistribution(random.yz, tubo.brushSize);
+                    break;
+                case SQUARE:
+                    cellPosition += squareDistribution(random.yz, tubo.brushSize, tubo.angle);
+                    break;
+            }
             break;
-        case SQUARE:
-            cellPosition += squareDistribution(random, tubo.brushSize);
+        case 1: // strip
+            cellPosition = rectangleDistribution(random.xy, tubo.brushSize, tubo.pos, tubo.previousPos);
             break;
     }
-    
+
     uvec2 cellCoords = uvec2(cellPosition - 1.5);
     bool outOfBounds = cellCoords.x < 2 || cellCoords.y < 2 || cellCoords.x >= pubo.dimensions - 6 || cellCoords.y >= pubo.dimensions - 6;
+
     uvec2 blockCoords = cellCoords >> LOG2_G; // Divide by 4
 
     uint mapBIndex = totalParticleBins + gl_WorkGroupID.x;

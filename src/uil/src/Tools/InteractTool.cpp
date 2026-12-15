@@ -6,28 +6,24 @@
 
 namespace uil
 {
-    uil::InteractTool::InteractTool()
+    bool uil::InteractTool::active()
     {
+        return strokeActive;
     }
 
-    void uil::InteractTool::enable()
+    void uil::InteractTool::startStroke(glm::vec2 cellPos, float dx)
     {
-        enabled = true;
+        strokeActive = true;
+        previousCellPos = cellPos;
     }
 
-    void uil::InteractTool::disable()
+    void uil::InteractTool::endStroke(glm::vec2 cellPos, float dx)
     {
-        gpuData = std::monostate{};
+        strokeActive = false;
     }
 
-    void uil::InteractTool::handleInput(glm::vec2 cellPos)
+    bool uil::InteractTool::handleInput(glm::vec2 cellPos, float dx)
     {
-        if (enabled)
-        {
-            previousCellPos = cellPos;
-            enabled = false;
-        }
-
         InteractToolData gpuData{};
 
         gpuData.cellPos = cellPos;
@@ -39,6 +35,8 @@ namespace uil
 
         this->gpuData = gpuData;
         previousCellPos = cellPos;
+
+        return true;
     }
 
     ToolGPUData uil::InteractTool::getGPUData()
@@ -109,9 +107,10 @@ namespace uil
             ImGui::EndCombo();
         }
 
-        changed |= ImGui::InputFloat("Strength", &strength, 100.0f, 1000.0f, "%.3f", 0);
+        if (forceMode == 0 || forceMode == 3)
+            changed |= ImGui::InputFloat("Strength", &strength, 100.0f, 1000.0f, "%.3f", 0);
 
-        changed |= ImGui::InputFloat("Radius", &interactRadius, 0.5f, 0.1f, "%.3f", 0);
+        changed |= ImGui::InputFloat("Radius", &interactRadius, 0.5f, 5.0f, "%.3f", 0);
 
         return changed;
     }

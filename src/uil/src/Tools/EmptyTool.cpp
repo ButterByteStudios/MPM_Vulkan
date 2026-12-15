@@ -6,15 +6,6 @@
 
 namespace uil
 {
-    void uil::EmptyTool::enable()
-    { }
-
-    void uil::EmptyTool::disable()
-    { }
-
-    void uil::EmptyTool::handleInput(glm::vec2 cellPos)
-    { }
-
     ToolGPUData uil::EmptyTool::getGPUData()
     {
         return std::monostate{};
