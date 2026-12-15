@@ -600,10 +600,10 @@ private:
 		materialsManager->addMaterialType("nacc plasticity", naccInputs, naccConversions);
 
 		std::vector<uil::InputData> nadpInputs{
-			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
+			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1400.0f, 0, "Density in kg/m^2"),
 			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
-			uil::InputData("Friction angle", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 20.0f, 0, "Initial friction angle without hardening"),
+			uil::InputData("Friction angle", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 38.0f, 0, "Initial friction angle without hardening"),
 			uil::InputData("Initial hardening", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How much initial little hardening affects the friction angle"),
 			uil::InputData("Hardening rate", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How fast hardening changes with plastic deformation"),
 			uil::InputData("Offset", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 5.0f, 0, "Friction angle offset after fully hardening"),

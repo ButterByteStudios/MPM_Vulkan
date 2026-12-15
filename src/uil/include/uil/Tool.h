@@ -37,7 +37,7 @@ namespace uil
 		ToolGPUData gpuData{};
 
 	protected:
-		bool strokeActive;
+		bool strokeActive = false;
 	};
 
 	class EmptyTool : public Tool
@@ -67,7 +67,9 @@ namespace uil
 		float shapeArea(uint32_t brushShape, float size);
 
 	private:
-		glm::vec2 previousCellPos = glm::vec2(0.0);
+		glm::vec2 smoothPos = glm::vec2(0.0);
+		float smoothing = 0.2f;
+
 		float brushRadius = 4;
 		uint32_t materialId = 0;
 		int particleDensity = 4;

@@ -22,7 +22,7 @@ namespace uil
         firstSegment = true;
         particleFract = 0;
 
-        previousCellPos = cellPos;
+        smoothPos = cellPos;
     }
 
     void uil::BrushTool::endStroke(glm::vec2 cellPos, float dx)
@@ -32,23 +32,28 @@ namespace uil
 
     bool uil::BrushTool::handleInput(glm::vec2 cellPos, float dx)
     {
+        glm::vec2 newPos = glm::vec2(
+            smoothing * cellPos.x + (1.0f - smoothing) * smoothPos.x,
+            smoothing * cellPos.y + (1.0f - smoothing) * smoothPos.y
+        );
+
         BrushToolData gpuData{};
-        glm::vec2 drag = cellPos - previousCellPos;
+        glm::vec2 drag = newPos - smoothPos;
         glm::vec2 dir = glm::normalize(drag);
-        gpuData.pos = cellPos;
-        gpuData.previousPos = previousCellPos;
+        gpuData.pos = newPos;
+        gpuData.previousPos = smoothPos;
         gpuData.brushRadius = brushRadius;
         gpuData.brushShape = brushShape;
         gpuData.seed = seed;
         gpuData.materialId = materialId;
         gpuData.hardening = -hardening;
 
-        float distance = glm::length(cellPos - previousCellPos);
+        float distance = glm::length(newPos - smoothPos);
         float diameter = 2.0f * brushRadius;
 
         if (brushMode == 0)
         {
-            if (distance <= 0)
+            if (distance <= 0.5f)
                 return false;
             // Change to paralellogram sampling instead of rectangle so curves are still uniform
             gpuData.brushType = static_cast<uint32_t>(BrushOperation::Strip);
@@ -74,12 +79,18 @@ namespace uil
             gpuData.particleCount = particleCount;
             gpuData.mass = area * dx * dx / static_cast<float>(particleCount) * materialsManager->items[materialId].mat.params[0];
             gpuData.angle = autoRotate ? glm::atan(dir.y, dir.x) : angle;
+
+            if (autoRotate && distance <= 0.5f)
+            {
+                return false;
+            }
         }
         else if (brushMode == 2)
         {
             if (!firstSegment)
             {
                 strokeActive = false;
+                return false;
             }
 
             gpuData.brushType = static_cast<uint32_t>(BrushOperation::Stamp);
@@ -99,7 +110,7 @@ namespace uil
         }
 
         this->gpuData = gpuData;
-        previousCellPos = cellPos;
+        smoothPos = newPos;
 
         seed++;
 
@@ -219,7 +230,7 @@ namespace uil
             ImGui::EndCombo();
         }
 
-        changed |= ImGui::InputFloat("Brush size", &brushRadius, 0.5f, 2.0f, "%.3f", 0);
+        changed |= ImGui::InputFloat("Brush size", &brushRadius, 0.5f, 2.0f, "%.2f", 0);
             
         if (ImGui::InputInt("PPC", &particleDensity, 1.0f, 2.0f, 0))
         {
@@ -228,13 +239,16 @@ namespace uil
                 particleDensity = 1;
         }
 
-        changed |= ImGui::InputFloat("Hardening", &hardening, 0.01f, 0.1f, "%.3f", 0);
+        changed |= ImGui::InputFloat("Hardening", &hardening, 0.01f, 0.1f, "%.2f", 0);
 
-        if (!autoRotate)
-            changed |= ImGui::SliderFloat("Angle", &angle, 0.0f, 180.0f, "%.3f", 0);
+        if (!autoRotate && brushMode != 0)
+            changed |= ImGui::SliderFloat("Angle", &angle, 0.0f, 180.0f, "%.1f", 0);
         
         if (brushMode == 1)
-        changed |= ImGui::Checkbox("Auto rotate", &autoRotate);
+            changed |= ImGui::Checkbox("Auto rotate", &autoRotate);
+
+        if (brushMode != 2)
+            ImGui::SliderFloat("Smoothing", &smoothing, 0.0f, 1.0f, "%.2f", 0);
         
         return changed;
     }
