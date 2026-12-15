@@ -335,7 +335,7 @@ private:
 	std::vector<val::AllocatedBuffer> eraserBuffers;
 	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 9;
+	uint32_t dimensions = 1 << 7;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -360,8 +360,8 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 8.0f / dimensions;
-	float dt = 0.00005f;
+	float dx = 32.0f / dimensions;
+	float dt = 0.0001f;
 	uint32_t substeps = 30;
 	uint32_t scatterDelay = 8;
 	glm::vec2 cameraPos = glm::vec2(0.0);
@@ -371,10 +371,7 @@ private:
 	float staticFriction = 0.74;
 	float dynamicFriction = 0.57;
 
-	// Add tool demo
-	bool addParticles = false;
 	uint32_t particleCount = 0;
-	uint32_t addedParticleCount = 0;
 
 	void mainLoop()
 	{
@@ -632,11 +629,24 @@ private:
 			[](const uil::Parameters& p) { return p[3] * 1000000.0f; }, // Megapascal to pascal
 		};
 		materialsManager->addMaterialType("Von-Mises plasticity", vonMisesInputs, vonMisesConversions);
+
+		std::vector<uil::InputData> taitEOSInputs{
+			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
+			uil::InputData("K", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Bulk modulus: Incompressability of material"),
+			uil::InputData("Gamma", uil::InputData::InputType::SLIDER_INT, 1, 10, 7, 0, "How sharply pressure rises with compression (as exponent) water = 7"),
+		};
+		std::vector<uil::Conversion> taitEOSConversions{
+			[](const uil::Parameters& p) { return p[0]; }, // rho
+			[](const uil::Parameters& p) { return p[1]; }, // k
+			[](const uil::Parameters& p) { return p[2]; }, // gamma
+		};
+		materialsManager->addMaterialType("Tait EOS plasticity", taitEOSInputs, taitEOSConversions);
 						
 		materialsManager->createMaterial(0);
 		materialsManager->createMaterial(1);
 		materialsManager->createMaterial(2);
 		materialsManager->createMaterial(3);
+		materialsManager->createMaterial(4);
 
 		toolsManager.emplace(&materialsManager.value());
 		uiManager.emplace(uil::UIManager(&materialsManager.value(), &toolsManager.value()));

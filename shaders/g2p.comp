@@ -255,6 +255,9 @@ void main()
 			case VON_MISES:
 				vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
 				break;
+			case TAIT_EOS:
+				taitEOS(F, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
+				break;
 		}
 
 		bins[mapBIndex].F[mapPIndex] = F;

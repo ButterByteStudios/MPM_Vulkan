@@ -198,7 +198,7 @@ void main()
             if (j_t <= pubo.staticFriction * j_n)
                 v.y = 0;
             else
-                v.y -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+                v.y -= pubo.dynamicFriction * j_n * sign(v.y) * m;
 
             v.x = min(0, v.x);
         }
@@ -211,7 +211,7 @@ void main()
             if (j_t <= pubo.staticFriction * j_n)
                 v.y = 0;
             else
-                v.y -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+                v.y -= pubo.dynamicFriction * j_n * sign(v.y) * m;
             
             v.x = max(0, v.x);
         }

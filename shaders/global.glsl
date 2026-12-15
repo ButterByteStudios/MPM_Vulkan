@@ -33,6 +33,7 @@
 #define NACC (1)
 #define NADP (2)
 #define VON_MISES (3)
+#define TAIT_EOS (4)
 
 
 #define G (4)
@@ -46,6 +47,7 @@
 #define I_K (1)
 
 #define I_MU (2)
+#define I_GAMMA (2)
 
 #define I_BETA (3)
 #define I_H0 (3)

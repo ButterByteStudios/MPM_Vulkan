@@ -287,3 +287,17 @@ void vonMisesProject(
         0.0, s_new.y - p_tr
     ) * transpose(U);
 }
+
+void taitEOS(
+    inout mat2 F,
+    float k,
+    float gamma,
+    out mat2 tau
+)
+{
+    float J = determinant(F);
+
+    float pressure = max(k / gamma * (pow(J, -gamma) - 1), 0.0);
+
+    tau = J * -pressure * mat2(1.0);
+}

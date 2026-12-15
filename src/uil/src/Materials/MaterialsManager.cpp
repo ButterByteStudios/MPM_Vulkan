@@ -229,10 +229,10 @@ namespace uil
             changed |= ImGui::SliderFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.3f", flags);
             break;
         case InputType::INPUT_INT:
-            changed |= ImGui::InputInt(("##" + inputName).c_str(), (int*)param, param1, param2, flags);
+            changed |= ImGui::InputFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.0f", flags);
             break;
         case InputType::SLIDER_INT:
-            changed |= ImGui::SliderInt(("##" + inputName).c_str(), (int*)param, param1, param2, "%d", flags);
+            changed |= ImGui::SliderFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.0f", flags);
             break;
         }
         ImGui::PopID();
