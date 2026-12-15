@@ -182,7 +182,7 @@ void main()
         bool down = cellY <= 4;
         bool up = cellY >= pubo.dimensions - 4;
 
-        vec2 acceleration = vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt;
+        v += (vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt) * m;
 
         if (m == 0)
         {
@@ -192,31 +192,59 @@ void main()
 
         if (right)
         {
+            float j_n = max(v.x, 0);
+            float j_t = abs(v.y);
+
+            if (j_t <= pubo.staticFriction * j_n)
+                v.y = 0;
+            else
+                v.y -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+
             v.x = min(0, v.x);
-            acceleration.x = min(0, acceleration.x);
         }
 
         if (left)
         {
+            float j_n = max(-v.x, 0);
+            float j_t = abs(v.y);
+
+            if (j_t <= pubo.staticFriction * j_n)
+                v.y = 0;
+            else
+                v.y -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+            
             v.x = max(0, v.x);
-            acceleration.x = max(0, acceleration.x);
         }
 
         if (up)
         {
+            float j_n = max(v.y, 0);
+            float j_t = abs(v.x);
+
+            if (j_t <= pubo.staticFriction * j_n)
+                v.x = 0;
+            else
+                v.x -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+
             v.y = min(0, v.y);
-            acceleration.y = min(0, acceleration.y);
         }
 
         if (down)
         {
+            float j_n = max(-v.y, 0);
+            float j_t = abs(v.x);
+
+            if (j_t <= pubo.staticFriction * j_n)
+                v.x = 0;
+            else
+                v.x -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+
             v.y = max(0, v.y);
-            acceleration.y = max(0, acceleration.y);
         }
 
         float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
 
 	    // Convert momentum to velocity
-	    vGrid[cell] = clamp((v / m) + acceleration, -cflSpeed, cflSpeed);
+	    vGrid[cell] = clamp((v / m), -cflSpeed, cflSpeed);
     }
 }

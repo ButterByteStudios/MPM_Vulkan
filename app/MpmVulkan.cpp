@@ -84,6 +84,8 @@ struct alignas(8) ParameterUBO
 	float dt;
 	float invDt;
 	uint32_t substeps;
+	float staticFriction;
+	float dynamicFriction;
 };
 
 struct alignas(8) CameraUBO
@@ -366,6 +368,9 @@ private:
 	float zoom = 1;
 	glm::vec2 accel = glm::vec2(0);
 
+	float staticFriction = 0.74;
+	float dynamicFriction = 0.57;
+
 	// Add tool demo
 	bool addParticles = false;
 	uint32_t particleCount = 0;
@@ -599,8 +604,8 @@ private:
 			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("Friction angle", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 20.0f, 0, "Initial friction angle without hardening"),
-			uil::InputData("hardening strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How much hardening affects the friction angle"),
-			uil::InputData("hardening rate", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How fast hardening changes with plastic deformation"),
+			uil::InputData("Initial hardening", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How much initial little hardening affects the friction angle"),
+			uil::InputData("Hardening rate", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How fast hardening changes with plastic deformation"),
 			uil::InputData("Offset", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 5.0f, 0, "Friction angle offset after fully hardening"),
 		};
 		std::vector<uil::Conversion> nadpConversions{
@@ -878,6 +883,8 @@ private:
 		pUBO.invDt = 1.0f / pUBO.dt;
 		pUBO.speed = accel;
 		pUBO.substeps = substeps;
+		pUBO.staticFriction = staticFriction;
+		pUBO.dynamicFriction = dynamicFriction;
 
 		memcpy(parameterBuffers[currentImage].mapped, &pUBO, sizeof(pUBO));
 

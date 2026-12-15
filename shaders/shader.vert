@@ -56,6 +56,8 @@ layout(set = 0, binding = 0) uniform ParameterUBO
 	float dt;
 	float invDt;
 	uint substeps;
+	float staticFriction;
+	float dynamicFriction;
 } pubo;
 
 layout(set = 0, binding = 1) uniform CameraUBO

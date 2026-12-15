@@ -160,7 +160,7 @@ namespace uil
             ImGui::EndCombo();
         }
 
-        if (brushShape != 0)
+        if (brushMode != 0)
         {
             ImGui::Text("Brush shape");
             ImGui::SameLine();
@@ -230,9 +230,10 @@ namespace uil
 
         changed |= ImGui::InputFloat("Hardening", &hardening, 0.01f, 0.1f, "%.3f", 0);
 
-        if (!autoRotate && brushMode == 1)
+        if (!autoRotate)
             changed |= ImGui::SliderFloat("Angle", &angle, 0.0f, 180.0f, "%.3f", 0);
-
+        
+        if (brushMode == 1)
         changed |= ImGui::Checkbox("Auto rotate", &autoRotate);
         
         return changed;

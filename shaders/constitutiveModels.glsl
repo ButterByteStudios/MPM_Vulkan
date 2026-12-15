@@ -189,7 +189,7 @@ void druckerPrager(
 
 
     // If only strain stress, project to the tip
-    if (eps_trace > 0 && eps_dev_norm == 0)
+    if (eps_trace > 0 || eps_dev_norm == 0)
     {
         // Assume no tensile strength
         Fe_trial = U * transpose(V);

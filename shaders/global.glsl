@@ -108,6 +108,8 @@ layout(set = 1, binding = BIND_PUBO) uniform ParameterUBO
 	float dt;
 	float invDt;
 	uint substeps;
+	float staticFriction;
+	float dynamicFriction;
 } pubo;
 
 uint compact1by1(uint x)
