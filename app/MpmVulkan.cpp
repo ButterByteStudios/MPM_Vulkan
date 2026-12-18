@@ -335,7 +335,7 @@ private:
 	std::vector<val::AllocatedBuffer> eraserBuffers;
 	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 7;
+	uint32_t dimensions = 1 << 10;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -360,7 +360,7 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 16.0f / dimensions;
+	float dx = 128.0f / dimensions;
 	float dt = 0.0001f;
 	uint32_t substeps = 30;
 	uint32_t scatterDelay = 8;
@@ -640,6 +640,7 @@ private:
 			[](const uil::Parameters& p) { return p[0]; }, // rho
 			[](const uil::Parameters& p) { return p[1]; }, // k
 			[](const uil::Parameters& p) { return p[2]; }, // gamma
+			[](const uil::Parameters& p) { return p[3]; }, // dynamic viscosity
 		};
 		materialsManager->addMaterialType("Tait EOS plasticity", taitEOSInputs, taitEOSConversions);
 						

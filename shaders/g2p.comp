@@ -120,7 +120,7 @@ int gridStepY(uint y)
     return 2 * (int(mortonLUT[q + 1u]) - int(mortonLUT[q])) - 12;
 }
 
-mat2 matrixExp(mat2 A)
+mat2 matrixExpOld(mat2 A)
 {
     float m = 0.5 * (A[0][0] + A[1][1]);
 
@@ -146,6 +146,63 @@ mat2 matrixExp(mat2 A)
     {
         return e * (mat2(1.0) + B);
     }
+}
+
+mat2 matrixExp(mat2 L)
+{
+    // Dimensionless incremental velocity gradient X = dt * L.
+    float x00 = L[0][0];
+    float x10 = L[0][1];
+    float x01 = L[1][0];
+    float x11 = L[1][1];
+
+    // Scalar and traceless components.
+    float q = 0.5 * (x00 + x11);
+    float h = 0.5 * (x00 - x11);
+
+    // Cayley-Hamilton invariant.
+    float t = fma(h, h, x01 * x10);
+
+    float C, S;
+
+    if (abs(t) < 0.1)
+    {
+        // Small-increment polynomial.
+        C = fma(t,
+                fma(t,
+                    fma(t, 1.0 / 720.0, 1.0 / 24.0),
+                    0.5),
+                1.0);
+
+        S = fma(t,
+                fma(t,
+                    fma(t, 1.0 / 5040.0, 1.0 / 120.0),
+                    1.0 / 6.0),
+                1.0);
+    }
+    else if (t > 0.0)
+    {
+        float d = sqrt(t);
+        C = cosh(d);
+        S = sinh(d) / d;
+    }
+    else
+    {
+        float w = sqrt(-t);
+        C = cos(w);
+        S = sin(w) / w;
+    }
+
+    float e = exp(q);
+
+    float alpha = e * C;
+    float beta  = e * S;
+
+    // GLSL mat2 constructor is column-major.
+    return mat2(
+        alpha + beta * h, beta * x10,
+        beta * x01,       alpha - beta * h
+    );
 }
 
 
@@ -271,10 +328,6 @@ void main()
 		C[1] = (dy0 * (v00 + v10 + v20) +
 			dy1 * (v01 + v11 + v21) +
 			dy2 * (v02 + v12 + v22)) * invD;
-
-		// J = a * d - b * c
-		// J_n+1 = a * d - b * d 
-		// a = Ca * Fa + Cb * Fc
 
 		// 2 outer node halos are off limits so particles stay in particle block territory
 		cellPosition = clamp(cellPosition + dt * v * invDx, 3, dimensions - 3);
