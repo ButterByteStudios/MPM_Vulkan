@@ -25,6 +25,11 @@ layout(set = 2, std430, binding = BIND_MR) readonly buffer MapSSBOIn
 	Map map[];
 };
 
+layout(set = 0, std430, binding = BIND_MAT) buffer MaterialsSSBOIn
+{
+	Material mats[];
+};
+
 void distanceCircle(vec2 pos, vec2 circlePos, float radius, out float signedDistance, out vec2 outward)
 {
     signedDistance = length(pos - circlePos) - radius;
@@ -83,7 +88,7 @@ void main()
 
     vec2 velocityChange;
     vec2 difference = particlePos - sourcePos;
-    float mass = bins[mapBIndex].mass[mapPIndex];
+    float mass = bins[mapBIndex].V0[mapPIndex] * mats[bins[mapBIndex].materialId[mapPIndex]].params[0];
 
     // Maybe add gravity compensation
     switch (tubo.forceMode)

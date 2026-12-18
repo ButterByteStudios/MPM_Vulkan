@@ -289,15 +289,26 @@ void vonMisesProject(
 }
 
 void taitEOS(
-    inout mat2 F,
+    float J,
     float k,
     float gamma,
     out mat2 tau
 )
 {
-    float J = determinant(F);
-
     float pressure = max(k / gamma * (pow(J, -gamma) - 1), 0.0);
 
     tau = J * -pressure * mat2(1.0);
+}
+
+void viscosity(
+    in mat2 C,
+    float dynamicViscosity,
+    inout mat2 tau
+)
+{
+    float trace = 0.5 * (C[0][0] + C[1][1]);
+    float avg = 0.5 * (C[1][0] + C[0][1]);
+    mat2 D_dev = mat2(C[0][0] - trace, avg, avg, C[1][1] - trace);
+
+    tau += D_dev * dynamicViscosity;
 }

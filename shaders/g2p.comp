@@ -120,6 +120,34 @@ int gridStepY(uint y)
     return 2 * (int(mortonLUT[q + 1u]) - int(mortonLUT[q])) - 12;
 }
 
+mat2 matrixExp(mat2 A)
+{
+    float m = 0.5 * (A[0][0] + A[1][1]);
+
+    mat2 B = A - m * mat2(1.0);
+
+    float delta2 = 0.25 * (A[0][0] - A[1][1]) *
+                           (A[0][0] - A[1][1])
+                   + A[1][0] * A[0][1];
+
+    float e = exp(m);
+
+    if (delta2 > 0.0)
+    {
+        float d = sqrt(delta2);
+        return e * (cosh(d) * mat2(1.0) + (sinh(d) / d) * B);
+    }
+    else if (delta2 < 0.0)
+    {
+        float w = sqrt(-delta2);
+        return e * (cos(w) * mat2(1.0) + (sin(w) / w) * B);
+    }
+    else
+    {
+        return e * (mat2(1.0) + B);
+    }
+}
+
 
 
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
@@ -175,10 +203,11 @@ void main()
 
 	barrier();
 
+	float volume = bins[mapBIndex].V0[mapPIndex];
+
 	uint binParticleCount = map[bIndex].particleCount;
-	if (pIndex < binParticleCount && bins[mapBIndex].mass[mapPIndex] > 0)
+	if (pIndex < binParticleCount && volume > 0)
 	{
-		float mass = bins[mapBIndex].mass[mapPIndex];
 		vec2 cellPosition = bins[mapBIndex].position[mapPIndex];
 
 		uvec2 coords = ivec2(cellPosition - 0.5);
@@ -199,32 +228,53 @@ void main()
 
 		mat3 w = outerProduct(wv, wu);
 
-		vec2 v00 = w[0][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 0)];
-		vec2 v10 = w[1][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 0)];
-		vec2 v20 = w[2][0] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 0)];
+		int sx0 = gridStepX(coordsInBlock.x);
+		int sx1 = gridStepX(coordsInBlock.x + 1u);
 
-		vec2 v01 = w[0][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 1)];
-		vec2 v11 = w[1][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 1)];
-		vec2 v21 = w[2][1] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 1)];
+		int sy0 = gridStepY(coordsInBlock.y);
+		int sy1 = gridStepY(coordsInBlock.y + 1u);
 
-		vec2 v02 = w[0][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 2)];
-		vec2 v12 = w[1][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 2)];
-		vec2 v22 = w[2][2] * shVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 2, coordsInBlock.y + 2)];
+		uint i00 = gridSubblockBlockIndex(coordsInBlock.x, coordsInBlock.y);
+
+		uint i10 = uint(int(i00) + sx0);
+		uint i20 = uint(int(i10) + sx1);
+
+		uint i01 = uint(int(i00) + sy0);
+		uint i11 = uint(int(i10) + sy0);
+		uint i21 = uint(int(i20) + sy0);
+
+		uint i02 = uint(int(i01) + sy1);
+		uint i12 = uint(int(i11) + sy1);
+		uint i22 = uint(int(i21) + sy1);
+
+		vec2 v00 = w[0][0] * shVRGrid[i00];
+		vec2 v10 = w[1][0] * shVRGrid[i10];
+		vec2 v20 = w[2][0] * shVRGrid[i20];
+
+		vec2 v01 = w[0][1] * shVRGrid[i01];
+		vec2 v11 = w[1][1] * shVRGrid[i11];
+		vec2 v21 = w[2][1] * shVRGrid[i21];
+
+		vec2 v02 = w[0][2] * shVRGrid[i02];
+		vec2 v12 = w[1][2] * shVRGrid[i12];
+		vec2 v22 = w[2][2] * shVRGrid[i22];
 
 		vec2 v = v00 + v10 + v20 + 
 				v01 + v11 + v21 + 
 				v02 + v12 + v22;
 
-		mat2 B = mat2(0);
-		B[0] = (v00 + v01 + v02) * dx0 +
+		mat2 C = mat2(0);
+		C[0] = ((v00 + v01 + v02) * dx0 +
 			(v10 + v11 + v12) * dx1 + 
-			(v20 + v21 + v22) * dx2;
+			(v20 + v21 + v22) * dx2) * invD;
 
-		B[1] = dy0 * (v00 + v10 + v20) +
+		C[1] = (dy0 * (v00 + v10 + v20) +
 			dy1 * (v01 + v11 + v21) +
-			dy2 * (v02 + v12 + v22);
+			dy2 * (v02 + v12 + v22)) * invD;
 
-		mat2 F = (mat2(1.0) + B * dtInvD) * bins[mapBIndex].F[mapPIndex];
+		// J = a * d - b * c
+		// J_n+1 = a * d - b * d 
+		// a = Ca * Fa + Cb * Fc
 
 		// 2 outer node halos are off limits so particles stay in particle block territory
 		cellPosition = clamp(cellPosition + dt * v * invDx, 3, dimensions - 3);
@@ -232,41 +282,49 @@ void main()
 		bins[mapBIndex].position[mapPIndex] = cellPosition;
 
 		uint materialId = bins[mapBIndex].materialId[mapPIndex];
-		float rho = mats[materialId].params[I_RHO];
+
 
 		mat2 kirchoff;
 		float alpha;
+		mat2 F;
 		
 		switch (mats[materialId].materialType) 
 		{
 			case NEO_HOOKEAN:
+				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
 				kirchoff = neohookeanKirchoff(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU]);
 				break;
 			case NACC:
+				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
 				alpha = bins[mapBIndex].hardening[mapPIndex];
 				naccProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff);
 				bins[mapBIndex].hardening[mapPIndex] = alpha;
 				break;
 			case NADP:
+				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
 				alpha = bins[mapBIndex].hardening[mapPIndex];
 				druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
 				bins[mapBIndex].hardening[mapPIndex] = alpha;
 				break;
 			case VON_MISES:
+				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
 				vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
 				break;
 			case TAIT_EOS:
-				taitEOS(F, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
+				float J = determinant(bins[mapBIndex].F[mapPIndex]);
+				J *= exp(dt * (C[0][0] + C[1][1]));
+				F = mat2(sqrt(J));
+				taitEOS(J, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
+				viscosity(C, mats[materialId].params[I_DYN_VIS], kirchoff);
 				break;
 		}
 
 		bins[mapBIndex].F[mapPIndex] = F;
 
 		coords = ivec2(cellPosition - 0.5);
-
-		float volume = mass / rho;
 		
-		bins[mapBIndex].affine[mapPIndex] = (mass * B - dt * volume * kirchoff) * invD;
+		float mass = volume * mats[materialId].params[I_RHO];
+		bins[mapBIndex].affine[mapPIndex] = mass * C - dt * volume * kirchoff * invD;
 		bins[mapBIndex].momentum[mapPIndex] = v * mass;
 
 		uvec2 cellCoords = coords - 1u;

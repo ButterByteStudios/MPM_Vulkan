@@ -11,7 +11,7 @@ struct Bin
 	mat2[BIN_SIZE] affine;
 	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
-	float[BIN_SIZE] mass;
+	float[BIN_SIZE] V0;
 	float[BIN_SIZE] hardening;
 	uint[BIN_SIZE] materialId;
 };
@@ -65,15 +65,12 @@ layout(set = 0, binding = 1) uniform CameraUBO
 	vec2 pos;
 	float invAspectRatio;
 	float zoom;
-	float toPixels;
 } cam;
 
 layout(set = 0, std430, binding = 2) readonly buffer MaterialsSSBOIn
 {
 	Material mats[];
 };
-
-layout(location = 0) out vec3 fragColor;
 
 vec3 OklabToRgb(vec3 lab)
 {
@@ -124,9 +121,22 @@ vec3 RgbToOklab(vec3 rgb)
 	return vec3(L, a, b_);
 }
 
+const vec2 vertices[6] = vec2[](
+	vec2( 0.5,  0.5),
+	vec2( 0.5, -0.5),
+    vec2(-0.5, -0.5),
+    
+	vec2(-0.5,  0.5),
+    vec2( 0.5,  0.5),
+    vec2(-0.5, -0.5)
+);
+
+layout(location = 0) out vec3 fragColor;
+layout(location = 1) out vec2 fragUV;
+
 void main()
 {
-	int particle = gl_VertexIndex;
+	int particle = gl_InstanceIndex;
 	int bIndex = particle >> LOG2_BIN_SIZE;
 	uint pIndex = particle & BIN_MASK;
 	uint particleCount = map[bIndex].particleCount;
@@ -134,9 +144,8 @@ void main()
 
 	if (pIndex >= particleCount)
 	{
-		gl_PointSize = 0.0;
 		// Map position from 0-dimensions to 0-1
-		gl_Position = vec4(100000, 100000, 0.0, 0.0);
+		gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
 		fragColor = vec3(0, 0, 0);
 	}
 	else
@@ -146,15 +155,14 @@ void main()
 		uint mapPIndex = mapParticle & BIN_MASK;
 
 		uint matId = bins[mapBIndex].materialId[mapPIndex];
-		float mass = bins[mapBIndex].mass[mapPIndex];
-		float cellArea = mass / mats[matId].params[0] * pubo.invDx * pubo.invDx;
-		float cellDiameter = 2.0 * sqrt(cellArea * 0.31830987);
-		float pixelDiameter = cellDiameter * cam.toPixels * cam.zoom;
+		float mass = bins[mapBIndex].V0[mapPIndex] * mats[matId].params[0];
+		float cellArea = bins[mapBIndex].V0[mapPIndex] * pubo.invDx * pubo.invDx;
+		float cellDiameter = clamp(2.0 * sqrt(cellArea * 0.31830987), 0.01, 2);
 
-		gl_PointSize = min(pixelDiameter, 50.0);
+		vec2 quadPos = clamp(bins[mapBIndex].F[mapPIndex] * (vertices[gl_VertexIndex] * cellDiameter), -5, 5);
 
 		// Map position from 0-dimensions to -0.5-0.5
-		vec2 pos = bins[mapBIndex].position[mapPIndex] / pubo.dimensions - 0.5;
+		vec2 pos = (bins[mapBIndex].position[mapPIndex] + quadPos) / pubo.dimensions - 0.5;
 		vec2 relative = pos - cam.pos;
 		vec2 scaled = relative * cam.zoom;
 		vec2 clipPos = scaled * 2.0;
@@ -163,10 +171,9 @@ void main()
 		vec2 col = bins[mapBIndex].momentum[mapPIndex] / mass;
 		vec3 velColor = vec3(min(length(col / cflSpeed * 30), 1), clamp(col / cflSpeed * 5, -0.5, 0.5));
 
-		//fragColor = OklabToRgb(vec3(max(length(col / cflSpeed * 30), 0.3), col / cflSpeed * 5));
-
 		vec3 matColor = RgbToOklab(vec3(mats[matId].r, mats[matId].g, mats[matId].b));
 
 		fragColor = matColor.x == 1 ? OklabToRgb(matColor) : OklabToRgb(mix(matColor, vec3(max(velColor.x, matColor.x), velColor.y, velColor.z), max(velColor.x - matColor.x, 0.0) / (1.0 - matColor.x)));
+		fragUV = vertices[gl_VertexIndex] + 0.5;
 	}
 }

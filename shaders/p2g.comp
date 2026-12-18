@@ -39,6 +39,11 @@ layout(set = 0, std430, binding = BIND_V) writeonly buffer GridVelocitySSBOOut
 	vec2 vGrid[];
 };
 
+layout(set = 0, std430, binding = BIND_MAT) buffer MaterialsSSBOIn
+{
+	Material mats[];
+};
+
 float qw0(float x)
 {
 	float xp = 1.5 + x;
@@ -76,8 +81,10 @@ void main()
 
     uint particleInstance = gl_LocalInvocationID.x & 7u;
 
-    vec2 v = vec2(0.0);
+    vec2 mom = vec2(0.0);
     float m = 0.0;
+    float vol = 0.0;
+    float str = 0.0;
 
     for (int x = -1; x <= 1; x++)
     {
@@ -110,6 +117,8 @@ void main()
 
                 vec2 momentum = vec2(0.0);
                 float mass = 0.0;
+                float strain = 0.0;
+                float volume = 0.0;
 
                 if (totalParticleIndex < particleCount + particleOffset)
                 {   
@@ -153,12 +162,13 @@ void main()
                     momentum = uw * vw *
                         (bins[mapBIndex].affine[mapPIndex] * d * pubo.dx
                         + bins[mapBIndex].momentum[mapPIndex]);
-
-                    mass = uw * vw * bins[mapBIndex].mass[mapPIndex];
+                    
+                    float rho = mats[bins[mapBIndex].materialId[mapPIndex]].params[I_RHO];
+                    mass = uw * vw * bins[mapBIndex].V0[mapPIndex] * rho;
                 }
 
                 m += mass;
-                v += momentum;
+                mom += momentum;
             }
         }
     }
@@ -169,10 +179,11 @@ void main()
     // -------8-------8
     // ---------------16
 
-    v = subgroupClusteredAdd(v, 8);
+    mom = subgroupClusteredAdd(mom, 8);
     m = subgroupClusteredAdd(m, 8);
 
     // Possibly extract max velocity from here somehow? maybe first get the block max with shared memory atomics and then the total max somehow. Could be with atomics
+    // Store weight sums as well for volume reconstruction?
     if (particleInstance == 7u)
     {
         uint cell = block + cellInBlock;
@@ -181,8 +192,8 @@ void main()
         bool right = cellX >= pubo.dimensions - 4;
         bool down = cellY <= 4;
         bool up = cellY >= pubo.dimensions - 4;
-
-        v += (vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt) * m;
+        
+        mom += (vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt) * m;
 
         if (m == 0)
         {
@@ -192,59 +203,59 @@ void main()
 
         if (right)
         {
-            float j_n = max(v.x, 0);
-            float j_t = abs(v.y);
+            float j_n = max(mom.x, 0);
+            float j_t = abs(mom.y);
 
             if (j_t <= pubo.staticFriction * j_n)
-                v.y = 0;
+                mom.y = 0;
             else
-                v.y -= pubo.dynamicFriction * j_n * sign(v.y) * m;
+                mom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.y);
 
-            v.x = min(0, v.x);
+            mom.x = min(0, mom.x);
         }
 
         if (left)
         {
-            float j_n = max(-v.x, 0);
-            float j_t = abs(v.y);
+            float j_n = max(-mom.x, 0);
+            float j_t = abs(mom.y);
 
             if (j_t <= pubo.staticFriction * j_n)
-                v.y = 0;
+                mom.y = 0;
             else
-                v.y -= pubo.dynamicFriction * j_n * sign(v.y) * m;
+                mom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.y);
             
-            v.x = max(0, v.x);
+            mom.x = max(0, mom.x);
         }
 
         if (up)
         {
-            float j_n = max(v.y, 0);
-            float j_t = abs(v.x);
+            float j_n = max(mom.y, 0);
+            float j_t = abs(mom.x);
 
             if (j_t <= pubo.staticFriction * j_n)
-                v.x = 0;
+                mom.x = 0;
             else
-                v.x -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+                mom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.x);
 
-            v.y = min(0, v.y);
+            mom.y = min(0, mom.y);
         }
 
         if (down)
         {
-            float j_n = max(-v.y, 0);
-            float j_t = abs(v.x);
+            float j_n = max(-mom.y, 0);
+            float j_t = abs(mom.x);
 
             if (j_t <= pubo.staticFriction * j_n)
-                v.x = 0;
+                mom.x = 0;
             else
-                v.x -= pubo.dynamicFriction * j_n * sign(v.x) * m;
+                mom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.x);
 
-            v.y = max(0, v.y);
+            mom.y = max(0, mom.y);
         }
 
         float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
 
 	    // Convert momentum to velocity
-	    vGrid[cell] = clamp((v / m), -cflSpeed, cflSpeed);
+	    vGrid[cell] = clamp((mom / m), -cflSpeed, cflSpeed);
     }
 }

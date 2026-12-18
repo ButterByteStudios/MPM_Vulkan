@@ -13,7 +13,7 @@ namespace uil
 		uint32_t brushShape = 0;
 		uint32_t particleCount = 0;
 		uint32_t seed = 0;
-		float mass = 0;
+		float V0 = 0;
 		uint32_t materialId = 0;
 		float hardening = 0;
 		float angle = 0;

@@ -64,7 +64,7 @@ namespace uil
             particleFract = particles - particleCount;
 
             gpuData.particleCount = particleCount;
-            gpuData.mass = (area * dx * dx / static_cast<float>(particleCount)) * materialsManager->items[materialId].mat.params[0];
+            gpuData.V0 = (area * dx * dx / static_cast<float>(particleCount));
         }
         else if (brushMode == 1)
         {
@@ -77,7 +77,7 @@ namespace uil
             particleFract = particles - particleCount;
 
             gpuData.particleCount = particleCount;
-            gpuData.mass = area * dx * dx / static_cast<float>(particleCount) * materialsManager->items[materialId].mat.params[0];
+            gpuData.V0 = area * dx * dx / static_cast<float>(particleCount);
             gpuData.angle = autoRotate ? glm::atan(dir.y, dir.x) : angle;
 
             if (autoRotate && distance <= 0.5f)
@@ -102,7 +102,7 @@ namespace uil
             particleFract = particles - particleCount;
 
             gpuData.particleCount = particleCount;
-            gpuData.mass = area * dx * dx / static_cast<float>(particleCount) * materialsManager->items[materialId].mat.params[0];
+            gpuData.V0 = area * dx * dx / static_cast<float>(particleCount);
             gpuData.angle = angle;
 
             gpuData.pos = cellPos;

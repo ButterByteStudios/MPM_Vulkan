@@ -91,9 +91,8 @@ struct alignas(8) ParameterUBO
 struct alignas(8) CameraUBO
 {
 	glm::vec2 pos;
-	float aspectRatio;
+	float invAspectRatio;
 	float zoom;
-	float toPixels;
 };
 
 struct IndirectDispatchData
@@ -148,7 +147,7 @@ struct alignas(8) Bin
 	glm::mat2 affine[BIN_SIZE];
 	glm::vec2 momentum[BIN_SIZE];
 	glm::vec2 position[BIN_SIZE]; // 8 * 32 = 256
-	float mass[BIN_SIZE]; // 4 * 32 = 128
+	float V0[BIN_SIZE]; // 4 * 32 = 128
 	float hardening[BIN_SIZE];
 	uint32_t materialId[BIN_SIZE]; // 4 * 32
 	// Max alignment = 8, so pad till nearest multiple of 8
@@ -314,7 +313,7 @@ private:
 	val::VulkanAllocator bufferAllocator;
 
 	std::vector<val::AllocatedBuffer> binBuffers; // Scatter requires a seperate read and write buffer to prevent race conditions
-	val::AllocatedBuffer vBuffer; // G2p2g requires a reperate read and write buffer to prevent race conditions
+	val::AllocatedBuffer vBuffer;
 	val::AllocatedBuffer histogramBuffer;
 	val::AllocatedBuffer binCountBuffer;
 	val::AllocatedBuffer binOffsetsBuffer;
@@ -326,6 +325,7 @@ private:
 	val::AllocatedBuffer cellHistogramBuffer;
 	val::AllocatedBuffer cellOffsetBuffer;
 	std::vector<val::AllocatedBuffer> particleMapBuffers;
+	val::AllocatedBuffer strBuffer;
 
 	val::AllocatedBuffer indirectDispatchBuffer;
 
@@ -360,7 +360,7 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 32.0f / dimensions;
+	float dx = 16.0f / dimensions;
 	float dt = 0.0001f;
 	uint32_t substeps = 30;
 	uint32_t scatterDelay = 8;
@@ -632,8 +632,9 @@ private:
 
 		std::vector<uil::InputData> taitEOSInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("K", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Bulk modulus: Incompressability of material"),
+			uil::InputData("K", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 100000.0f, 0, "Bulk modulus: Incompressability of material"),
 			uil::InputData("Gamma", uil::InputData::InputType::SLIDER_INT, 1, 10, 7, 0, "How sharply pressure rises with compression (as exponent) water = 7"),
+			uil::InputData("Dynamic viscosity", uil::InputData::InputType::INPUT_FLOAT, 0.0f, 2.0f, 0.0016f, 0, "Viscosity of the fluid in Pascal-seconds")
 		};
 		std::vector<uil::Conversion> taitEOSConversions{
 			[](const uil::Parameters& p) { return p[0]; }, // rho
@@ -899,10 +900,9 @@ private:
 		memcpy(parameterBuffers[currentImage].mapped, &pUBO, sizeof(pUBO));
 
 		CameraUBO cUBO{};
-		cUBO.aspectRatio = (float)height / (float)width;
+		cUBO.invAspectRatio = (float)height / (float)width;
 		cUBO.pos = cameraPos;
 		cUBO.zoom = zoom;
-		cUBO.toPixels = (float)height / (float)dimensions;
 
 		memcpy(cameraBuffers[currentImage].mapped, &cUBO, sizeof(cUBO));
 
@@ -1443,7 +1443,7 @@ private:
 
 		VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
 		inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-		inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
+		inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 		inputAssembly.primitiveRestartEnable = VK_FALSE;
 
 		VkViewport viewPort{};
@@ -1550,10 +1550,10 @@ private:
 	{
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> substepSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 11.0f / 11.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12.0f / 12.0f }
 		};
 
-		substepComputeDescriptorAllocator.initPool(device, 2 * 11, substepSizes);
+		substepComputeDescriptorAllocator.initPool(device, 2 * 12, substepSizes);
 
 		dsl::DescriptorLayoutBuilder substepBuilder{};
 		substepBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // V
@@ -1567,6 +1567,7 @@ private:
 		substepBuilder.addBinding(8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CH
 		substepBuilder.addBinding(9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBO
 		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CO
+		substepBuilder.addBinding(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // STR
 
 		substepBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, substepComputeDescriptorSetLayout);
 
@@ -1578,7 +1579,7 @@ private:
 		for (size_t i = 0; i < 2; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 11> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 12> descriptorWrites{};
 
 			VkDescriptorBufferInfo vBufferInfo{};
 			vBufferInfo.buffer = vBuffer.buffer;
@@ -1733,6 +1734,20 @@ private:
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &cellOffsetBufferInfo;
+
+			VkDescriptorBufferInfo strBufferInfo{};
+			strBufferInfo.buffer = strBuffer.buffer;
+			strBufferInfo.offset = 0;
+			strBufferInfo.range = sizeof(float) * nodeCount;
+
+			binding = 11;
+			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
+			descriptorWrites[binding].dstBinding = binding;
+			descriptorWrites[binding].dstArrayElement = 0;
+			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			descriptorWrites[binding].descriptorCount = 1;
+			descriptorWrites[binding].pBufferInfo = &strBufferInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -2508,6 +2523,25 @@ private:
 		stagingBuffer.dispose();
 		//
 
+		// STR
+		std::vector<float> str(cells);
+		bufferSize = sizeof(float) * cells;
+
+		stagingBuffer = createStagingBuffer(bufferSize);
+		memcpy(stagingBuffer.mapped, str.data(), (size_t)bufferSize);
+
+		strBuffer = bufferAllocator.create({
+			bufferSize,
+			val::BufferUsage::Storage,
+			val::BufferLifetime::Static
+			});
+
+		copyBuffer(stagingBuffer.buffer, strBuffer.buffer, bufferSize);
+
+
+		stagingBuffer.dispose();
+		//
+
 		// Histogram
 		std::vector<uint32_t> h(paddedGridBlockCount);
 		bufferSize = sizeof(uint32_t) * paddedGridBlockCount;
@@ -2567,8 +2601,8 @@ private:
 		indirectDispatchData.dispatchY = 1;
 		indirectDispatchData.dispatchZ = 1;
 
-		indirectDispatchData.vertexCount = totalUsedBins * BIN_SIZE;
-		indirectDispatchData.instanceCount = 1;
+		indirectDispatchData.vertexCount = 6;
+		indirectDispatchData.instanceCount = totalUsedBins * BIN_SIZE;
 		indirectDispatchData.firstVertex = 0;
 		indirectDispatchData.firstInstance = 0;
 
@@ -3177,6 +3211,7 @@ private:
 		gridBlockOffsetBuffer.dispose();
 		cellOffsetBuffer.dispose();
 		particleBlockOffsetBuffer.dispose();
+		strBuffer.dispose();
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{

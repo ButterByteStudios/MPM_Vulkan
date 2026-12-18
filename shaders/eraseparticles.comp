@@ -69,6 +69,6 @@ void main()
 
     if (erased)
     {
-        bins[mapBIndex].mass[mapPIndex] = 0.0;
+        bins[mapBIndex].V0[mapPIndex] = 0.0;
     }
 }

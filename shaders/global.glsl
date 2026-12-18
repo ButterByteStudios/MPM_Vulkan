@@ -9,6 +9,7 @@
 #define BIND_CH (8)
 #define BIND_GBO (9)
 #define BIND_CO (10)
+#define BIND_STR (11)
 
 
 #define BIND_PUBO (0)
@@ -52,6 +53,7 @@
 #define I_BETA (3)
 #define I_H0 (3)
 #define I_TAU_Y (3)
+#define I_DYN_VIS (3)
 
 #define I_M (4)
 #define I_H1 (4)
@@ -71,7 +73,7 @@ struct Bin
 	mat2[BIN_SIZE] affine;
 	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
-	float[BIN_SIZE] mass;
+	float[BIN_SIZE] V0;
 	float[BIN_SIZE] hardening;
 	uint[BIN_SIZE] materialId;
 };

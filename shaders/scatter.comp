@@ -87,7 +87,7 @@ void main()
     uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
     uint mapPIndex = mapParticle & BIN_MASK;
 
-	if (pIndex >= mapIn[bIndex].particleCount || binsIn[mapBIndex].mass[mapPIndex] <= 0.0)
+	if (pIndex >= mapIn[bIndex].particleCount || binsIn[mapBIndex].V0[mapPIndex] <= 0.0)
 		return;
 
 	vec2 cellPos = binsIn[mapBIndex].position[mapPIndex];
@@ -103,7 +103,7 @@ void main()
 
 	binsOut[nextBIndex].F[nextPIndex] = binsIn[mapBIndex].F[mapPIndex];
 	binsOut[nextBIndex].position[nextPIndex] = cellPos;
-	binsOut[nextBIndex].mass[nextPIndex] = binsIn[mapBIndex].mass[mapPIndex];
+	binsOut[nextBIndex].V0[nextPIndex] = binsIn[mapBIndex].V0[mapPIndex];
 	binsOut[nextBIndex].hardening[nextPIndex] = binsIn[mapBIndex].hardening[mapPIndex];
 	binsOut[nextBIndex].materialId[nextPIndex] = binsIn[mapBIndex].materialId[mapPIndex];
 

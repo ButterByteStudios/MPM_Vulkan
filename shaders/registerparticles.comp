@@ -12,7 +12,7 @@ layout(set = 1, binding = BIND_BUBO) uniform ToolUBO
     uint brushShape;
     uint particleCount;
     uint seed;
-    float mass;
+    float V0;
     uint materialId;
     float hardening;
     float angle;
@@ -184,7 +184,7 @@ void main()
 	bins[mapBIndex].affine[pIndex] = mat2(0.0);
 	bins[mapBIndex].momentum[pIndex] = vec2(0.0);
     bins[mapBIndex].position[pIndex] = cellPosition;
-    bins[mapBIndex].mass[pIndex] = outOfBounds ? 0 : tubo.mass;
+    bins[mapBIndex].V0[pIndex] = outOfBounds ? 0 : tubo.V0;
     bins[mapBIndex].hardening[pIndex] = tubo.hardening;
     bins[mapBIndex].materialId[pIndex] = tubo.materialId;
 
