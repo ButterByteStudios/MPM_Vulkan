@@ -295,7 +295,7 @@ void taitEOS(
     out mat2 tau
 )
 {
-    float pressure = max(k / gamma * (pow(J, -gamma) - 1), 0.0);
+    float pressure = k / gamma * (pow(J, -gamma) - 1);
 
     tau = J * -pressure * mat2(1.0);
 }

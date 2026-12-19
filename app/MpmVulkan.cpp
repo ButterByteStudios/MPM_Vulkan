@@ -335,7 +335,7 @@ private:
 	std::vector<val::AllocatedBuffer> eraserBuffers;
 	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 10;
+	uint32_t dimensions = 1 << 8;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -360,8 +360,8 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 128.0f / dimensions;
-	float dt = 0.0001f;
+	float dx = 32.0f / dimensions;
+	float dt = 0.0005f;
 	uint32_t substeps = 30;
 	uint32_t scatterDelay = 8;
 	glm::vec2 cameraPos = glm::vec2(0.0);
@@ -632,7 +632,7 @@ private:
 
 		std::vector<uil::InputData> taitEOSInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("K", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 100000.0f, 0, "Bulk modulus: Incompressability of material"),
+			uil::InputData("K", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Bulk modulus: Incompressability of material"),
 			uil::InputData("Gamma", uil::InputData::InputType::SLIDER_INT, 1, 10, 7, 0, "How sharply pressure rises with compression (as exponent) water = 7"),
 			uil::InputData("Dynamic viscosity", uil::InputData::InputType::INPUT_FLOAT, 0.0f, 2.0f, 0.0016f, 0, "Viscosity of the fluid in Pascal-seconds")
 		};
@@ -757,7 +757,9 @@ private:
 
 			zoom += (mouseInput.scrollDY * scrollSensitivity) * zoom;
 
+			float aspectRatio = (float)width / (float)height;
 			cameraPos -= deltaMouse * sensitivity / zoom;
+			//cameraPos = glm::vec2(glm::clamp(cameraPos.x, -aspectRatio, aspectRatio), glm::clamp(cameraPos.y, -1.0f, 1.0f));
 
 			if (mouseInput.wasButtonPressed(GLFW_MOUSE_BUTTON_LEFT))
 			{
