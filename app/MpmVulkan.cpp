@@ -664,11 +664,11 @@ private:
 		materialsManager->addMaterialType("Snow plasticity", snowInputs, snowConversions, 1.0f);
 
 		std::vector<uil::InputData> oldroysBInputs{
-			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000.0f, 0, "Young's modulus: Stiffness of material"),
-			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.25f, 0, "Poisson ratio: Incompressability of material"),
-			uil::InputData("muN", uil::InputData::InputType::INPUT_FLOAT, 0.0f, 10.0f, 100.0f, 0, "Shear modulus: Resistance to shear of fluid in Pa"),
-			uil::InputData("Wi", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 1000000.0f, 1.0f, ImGuiSliderFlags_Logarithmic, "Weissenberg number: Modifies duration of elastic deformation")
+			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 3.0f, 0, "Density in kg/m^2"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 100.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.1f, 0, "Poisson ratio: Incompressability of material"),
+			uil::InputData("muN", uil::InputData::InputType::INPUT_FLOAT, 0.0f, 10.0f, 0.0f, 0, "Shear modulus: Resistance to shear of fluid in Pa"),
+			uil::InputData("Wi", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 10000.0f, 50.0f, ImGuiSliderFlags_Logarithmic, "Weissenberg number: Modifies duration of elastic deformation")
 		};
 		std::vector<uil::Conversion> oldroysBConversions{
 			[](const uil::Parameters& p) { return p[0]; }, // rho

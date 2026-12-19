@@ -283,7 +283,7 @@ void main()
 					vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
 					break;
 				case TAIT_EOS:
-					J = bins[mapBIndex].F[mapPIndex][0][0] * determinant(E);
+					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (C[0][0] + C[1][1]));
 					F = mat2(J, 0.0, 0.0, 0.0);
 					taitEOS(J, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
 					viscosity(C, mats[materialId].params[I_DYN_VIS], kirchoff);
@@ -295,7 +295,7 @@ void main()
 					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
 					break;
 				case OLDROYS_B:
-					J = bins[mapBIndex].F[mapPIndex][0][0] * determinant(E);
+					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (C[0][0] + C[1][1]));
 					F = mat2(J, 0.0, 0.0, 0.0);
 					mat2 bOB = bins[mapBIndex].plastic[mapPIndex];
 					oldroysB(J, bOB, E, C, dt, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_MUN], mats[materialId].params[I_INV_WI], kirchoff);
