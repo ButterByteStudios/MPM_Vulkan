@@ -75,7 +75,7 @@ namespace uil
 		int particleDensity = 4;
 		uint32_t brushShape = 0;
 		uint32_t seed = 0;
-		float plastic = 0;
+		float plasticOffset = 0;
 		MaterialsManager* materialsManager;
 		bool autoRotate = false;
 		float angle = 0;

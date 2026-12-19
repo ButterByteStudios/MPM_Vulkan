@@ -2,7 +2,7 @@
 
 #extension GL_EXT_shader_atomic_float: enable
 #extension GL_ARB_shading_language_include: enable
-#include "global.glsl"
+#include "globalBuffers.glsl"
 
 layout(set = 1, binding = BIND_BUBO) uniform ToolUBO
 {
@@ -185,7 +185,7 @@ void main()
 	bins[mapBIndex].momentum[pIndex] = vec2(0.0);
     bins[mapBIndex].position[pIndex] = cellPosition;
     bins[mapBIndex].V0[pIndex] = outOfBounds ? 0 : tubo.V0;
-    bins[mapBIndex].plastic[pIndex] = tubo.plastic;
+    bins[mapBIndex].plastic[pIndex] = mat2(tubo.plastic);
     bins[mapBIndex].materialId[pIndex] = tubo.materialId;
 
     map[bIndex].map[pIndex] = mapBIndex * BIN_SIZE + pIndex;

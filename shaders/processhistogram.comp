@@ -1,7 +1,7 @@
 #version 450
 
 #extension GL_ARB_shading_language_include: enable
-#include "global.glsl"
+#include "globalBuffers.glsl"
 
 #define BIN_COUNT (16)
 

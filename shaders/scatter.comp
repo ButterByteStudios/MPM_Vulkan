@@ -101,11 +101,41 @@ void main()
 	uint binInBlock = offset >> LOG2_BIN_SIZE;
 	uint nextBIndex = binOffsets[cellIndex >> 4] + binInBlock;
 
-	binsOut[nextBIndex].F[nextPIndex] = binsIn[mapBIndex].F[mapPIndex];
+	uint matId = binsIn[mapBIndex].materialId[mapPIndex];
+
 	binsOut[nextBIndex].position[nextPIndex] = cellPos;
 	binsOut[nextBIndex].V0[nextPIndex] = binsIn[mapBIndex].V0[mapPIndex];
-	binsOut[nextBIndex].plastic[nextPIndex] = binsIn[mapBIndex].plastic[mapPIndex];
-	binsOut[nextBIndex].materialId[nextPIndex] = binsIn[mapBIndex].materialId[mapPIndex];
+	
+	switch (matId)
+	{
+		case 1:
+			binsOut[nextBIndex].plastic[nextPIndex][0][0] = binsIn[mapBIndex].plastic[mapPIndex][0][0];
+			break;
+		case 2:
+			binsOut[nextBIndex].plastic[nextPIndex][0][0] = binsIn[mapBIndex].plastic[mapPIndex][0][0];
+			break;
+		case 5:
+			binsOut[nextBIndex].plastic[nextPIndex][0][0] = binsIn[mapBIndex].plastic[mapPIndex][0][0];
+			break;
+		case 6:
+			binsOut[nextBIndex].plastic[nextPIndex] = binsIn[mapBIndex].plastic[mapPIndex];
+			break;
+	}
+
+	switch (matId)
+	{
+		case 4:
+			binsOut[nextBIndex].F[nextPIndex][0][0] = binsIn[mapBIndex].F[mapPIndex][0][0];
+			break;
+		case 6:
+			binsOut[nextBIndex].F[nextPIndex][0][0] = binsIn[mapBIndex].F[mapPIndex][0][0];
+			break;
+		default:
+			binsOut[nextBIndex].F[nextPIndex] = binsIn[mapBIndex].F[mapPIndex];
+			break;
+	}
+
+	binsOut[nextBIndex].materialId[nextPIndex] = matId;
 
 	mapOut[nextBIndex].map[nextPIndex] = nextBIndex * BIN_SIZE + nextPIndex;
 

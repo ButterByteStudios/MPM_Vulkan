@@ -2,7 +2,7 @@
 
 #extension GL_EXT_shader_atomic_float: enable
 #extension GL_ARB_shading_language_include: enable
-#include "global.glsl"
+#include "globalBuffers.glsl"
 #include "constitutiveModels.glsl"
 
 layout(set = 0, std430, binding = BIND_V) readonly buffer GridVelocitySSBOIn
@@ -119,93 +119,6 @@ int gridStepY(uint y)
 	uint q = y >> 2;
     return 2 * (int(mortonLUT[q + 1u]) - int(mortonLUT[q])) - 12;
 }
-
-mat2 matrixExpOld(mat2 A)
-{
-    float m = 0.5 * (A[0][0] + A[1][1]);
-
-    mat2 B = A - m * mat2(1.0);
-
-    float delta2 = 0.25 * (A[0][0] - A[1][1]) *
-                           (A[0][0] - A[1][1])
-                   + A[1][0] * A[0][1];
-
-    float e = exp(m);
-
-    if (delta2 > 0.0)
-    {
-        float d = sqrt(delta2);
-        return e * (cosh(d) * mat2(1.0) + (sinh(d) / d) * B);
-    }
-    else if (delta2 < 0.0)
-    {
-        float w = sqrt(-delta2);
-        return e * (cos(w) * mat2(1.0) + (sin(w) / w) * B);
-    }
-    else
-    {
-        return e * (mat2(1.0) + B);
-    }
-}
-
-mat2 matrixExp(mat2 L)
-{
-    // Dimensionless incremental velocity gradient X = dt * L.
-    float x00 = L[0][0];
-    float x10 = L[0][1];
-    float x01 = L[1][0];
-    float x11 = L[1][1];
-
-    // Scalar and traceless components.
-    float q = 0.5 * (x00 + x11);
-    float h = 0.5 * (x00 - x11);
-
-    // Cayley-Hamilton invariant.
-    float t = fma(h, h, x01 * x10);
-
-    float C, S;
-
-    if (abs(t) < 0.1)
-    {
-        // Small-increment polynomial.
-        C = fma(t,
-                fma(t,
-                    fma(t, 1.0 / 720.0, 1.0 / 24.0),
-                    0.5),
-                1.0);
-
-        S = fma(t,
-                fma(t,
-                    fma(t, 1.0 / 5040.0, 1.0 / 120.0),
-                    1.0 / 6.0),
-                1.0);
-    }
-    else if (t > 0.0)
-    {
-        float d = sqrt(t);
-        C = cosh(d);
-        S = sinh(d) / d;
-    }
-    else
-    {
-        float w = sqrt(-t);
-        C = cos(w);
-        S = sin(w) / w;
-    }
-
-    float e = exp(q);
-
-    float alpha = e * C;
-    float beta  = e * S;
-
-    // GLSL mat2 constructor is column-major.
-    return mat2(
-        alpha + beta * h, beta * x10,
-        beta * x01,       alpha - beta * h
-    );
-}
-
-
 
 layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 
@@ -337,52 +250,65 @@ void main()
 		uint materialId = bins[mapBIndex].materialId[mapPIndex];
 
 
+		float mass = volume * mats[materialId].params[I_RHO];
 		mat2 kirchoff;
-		float alpha;
-		mat2 F;
-		
-		switch (mats[materialId].materialType) 
+
+		if (dt > 0)
 		{
-			case NEO_HOOKEAN:
-				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
-				kirchoff = neohookeanKirchoff(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU]);
-				break;
-			case NACC:
-				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
-				alpha = bins[mapBIndex].plastic[mapPIndex];
-				naccProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff);
-				bins[mapBIndex].plastic[mapPIndex] = alpha;
-				break;
-			case NADP:
-				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
-				alpha = bins[mapBIndex].plastic[mapPIndex];
-				druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
-				bins[mapBIndex].plastic[mapPIndex] = alpha;
-				break;
-			case VON_MISES:
-				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
-				vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
-				break;
-			case TAIT_EOS:
-				float J = determinant(bins[mapBIndex].F[mapPIndex]);
-				J *= exp(dt * (C[0][0] + C[1][1]));
-				F = mat2(sqrt(J));
-				taitEOS(J, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
-				viscosity(C, mats[materialId].params[I_DYN_VIS], kirchoff);
-				break;
-			case SNOW:
-				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
-				alpha = bins[mapBIndex].plastic[mapPIndex];
-				snowPlasticity(F, alpha, mats[materialId].params[I_THETA_C], mats[materialId].params[I_THETA_S], mats[materialId].params[I_MU], mats[materialId].params[I_LAMBDA], mats[materialId].params[I_XI], kirchoff);
-				bins[mapBIndex].plastic[mapPIndex] = alpha;
-				break;
+			float alpha;
+			mat2 E = matrixExp(C * dt);
+			mat2 F;
+			float J;
+		
+			switch (mats[materialId].materialType) 
+			{
+				case NEO_HOOKEAN:
+					F = E * bins[mapBIndex].F[mapPIndex];
+					kirchoff = neoHookean(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU]);
+					break;
+				case NACC:
+					F = E * bins[mapBIndex].F[mapPIndex];
+					alpha = bins[mapBIndex].plastic[mapPIndex][0][0];
+					nonAssociativeCamClay(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff);
+					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
+					break;
+				case NADP:
+					F = E * bins[mapBIndex].F[mapPIndex];
+					alpha = bins[mapBIndex].plastic[mapPIndex][0][0];
+					druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
+					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
+					break;
+				case VON_MISES:
+					F = E * bins[mapBIndex].F[mapPIndex];
+					vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
+					break;
+				case TAIT_EOS:
+					J = bins[mapBIndex].F[mapPIndex][0][0] * determinant(E);
+					F = mat2(J, 0.0, 0.0, 0.0);
+					taitEOS(J, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
+					viscosity(C, mats[materialId].params[I_DYN_VIS], kirchoff);
+					break;
+				case SNOW:
+					F = E * bins[mapBIndex].F[mapPIndex];
+					alpha = bins[mapBIndex].plastic[mapPIndex][0][0];
+					snowPlasticity(F, alpha, mats[materialId].params[I_THETA_C], mats[materialId].params[I_THETA_S], mats[materialId].params[I_MU], mats[materialId].params[I_LAMBDA], mats[materialId].params[I_XI], kirchoff);
+					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
+					break;
+				case OLDROYS_B:
+					J = bins[mapBIndex].F[mapPIndex][0][0] * determinant(E);
+					F = mat2(J, 0.0, 0.0, 0.0);
+					mat2 bOB = bins[mapBIndex].plastic[mapPIndex];
+					oldroysB(J, bOB, E, C, dt, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_MUN], mats[materialId].params[I_INV_WI], kirchoff);
+					bins[mapBIndex].plastic[mapPIndex] = bOB;
+					break;
+			}
+
+			bins[mapBIndex].F[mapPIndex] = F;
 		}
 
-		bins[mapBIndex].F[mapPIndex] = F;
 
 		coords = ivec2(cellPosition - 0.5);
 		
-		float mass = volume * mats[materialId].params[I_RHO];
 		bins[mapBIndex].affine[mapPIndex] = mass * C - dt * volume * kirchoff * invD;
 		bins[mapBIndex].momentum[mapPIndex] = v * mass;
 

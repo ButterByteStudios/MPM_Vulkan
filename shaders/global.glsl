@@ -36,6 +36,7 @@
 #define VON_MISES (3)
 #define TAIT_EOS (4)
 #define SNOW (5)
+#define OLDROYS_B (6)
 
 
 #define G (4)
@@ -56,10 +57,12 @@
 #define I_TAU_Y (3)
 #define I_DYN_VIS (3)
 #define I_THETA_C (3)
+#define I_MUN (3)
 
 #define I_M (4)
 #define I_H1 (4)
 #define I_THETA_S (4)
+#define I_INV_WI (4)
 
 #define I_XI (5)
 #define I_H2 (5)
@@ -74,10 +77,10 @@ struct Bin
 {
 	mat2[BIN_SIZE] F;
 	mat2[BIN_SIZE] affine;
+	mat2[BIN_SIZE] plastic;
 	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] V0;
-	float[BIN_SIZE] plastic;
 	uint[BIN_SIZE] materialId;
 };
 
@@ -96,28 +99,6 @@ struct Material
 	float g;
 	float b;
 };
-
-layout( push_constant ) uniform PushConstants
-{
-	uint substep;
-} pc;
-
-layout(set = 1, binding = BIND_PUBO) uniform ParameterUBO
-{
-	vec2 speed;
-	float dx;
-	float invDx;
-	uint dimensions;
-	uint particleBlockDimensions;
-	uint particleBlocks;
-	uint gridBlockDimensions;
-	uint gridBlocks;
-	float dt;
-	float invDt;
-	uint substeps;
-	float staticFriction;
-	float dynamicFriction;
-} pubo;
 
 uint compact1by1(uint x)
 {

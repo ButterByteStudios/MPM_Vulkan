@@ -1,36 +1,7 @@
 #version 450
 
-#define BIN_SIZE (64)
-
-#define LOG2_BIN_SIZE (6)
-#define BIN_MASK (BIN_SIZE - 1u)
-
-struct Bin
-{
-	mat2[BIN_SIZE] F;
-	mat2[BIN_SIZE] affine;
-	vec2[BIN_SIZE] momentum;
-	vec2[BIN_SIZE] position;
-	float[BIN_SIZE] V0;
-	float[BIN_SIZE] plastic;
-	uint[BIN_SIZE] materialId;
-};
-
-struct Map
-{
-	uint[BIN_SIZE] map;
-	uint[BIN_SIZE] particleInCell;
-	uint particleCount;
-};
-
-struct Material
-{
-	float[8] params;
-	int materialType;
-	float r;
-	float g;
-	float b;
-};
+#extension GL_ARB_shading_language_include: enable
+#include "global.glsl"
 
 layout(set = 2, std430, binding = 0) readonly buffer BinSSBOIn
 {
@@ -85,16 +56,16 @@ vec3 OklabToRgb(vec3 lab)
 	float s = s_ * s_ * s_;
 
 	// 3. LMS to linear sRGB
-	float R = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-	float G = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-	float B = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+	float r = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+	float g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+	float b = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
 
 	// 4. Clamp to [0,1]
-	R = clamp(R, 0, 1);
-	G = clamp(G, 0, 1);
-	B = clamp(B, 0, 1);
+	r = clamp(r, 0, 1);
+	g = clamp(g, 0, 1);
+	b = clamp(b, 0, 1);
 
-	return vec3(R, G, B);
+	return vec3(r, g, b);
 }
 
 vec3 RgbToOklab(vec3 rgb)
@@ -159,7 +130,35 @@ void main()
 		float cellArea = bins[mapBIndex].V0[mapPIndex] * pubo.invDx * pubo.invDx;
 		float cellDiameter = clamp(2.0 * sqrt(cellArea * 0.31830987), 0.01, 2);
 
-		vec2 quadPos = clamp(bins[mapBIndex].F[mapPIndex] * (vertices[gl_VertexIndex] * cellDiameter), -5, 5);
+		
+		vec2 quadPos = vertices[gl_VertexIndex] * cellDiameter;
+
+		switch (mats[matId].materialType)
+		{
+			case NEO_HOOKEAN:
+				quadPos = bins[mapBIndex].F[mapPIndex] * quadPos;
+				break;
+			case NACC:
+				quadPos = bins[mapBIndex].F[mapPIndex] * quadPos;
+				break;
+			case NADP:
+				quadPos = bins[mapBIndex].F[mapPIndex] * quadPos;
+				break;
+			case VON_MISES:
+				quadPos = bins[mapBIndex].F[mapPIndex] * quadPos;
+				break;
+			case TAIT_EOS:
+				quadPos = quadPos * bins[mapBIndex].F[mapPIndex][0][0];
+				break;
+			case SNOW:
+				quadPos = bins[mapBIndex].F[mapPIndex] * quadPos;
+				break;
+			case OLDROYS_B:
+				quadPos = quadPos * bins[mapBIndex].F[mapPIndex][0][0];
+				break;
+		}
+
+		quadPos = clamp(quadPos, -5, 5);
 
 		// Map position from 0-dimensions to -0.5-0.5
 		vec2 pos = (bins[mapBIndex].position[mapPIndex] + quadPos) / pubo.dimensions - 0.5;

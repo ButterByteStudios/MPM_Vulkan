@@ -1,3 +1,5 @@
+const mat2 I = mat2(1.0);
+
 // https://scicomp.stackexchange.com/a/18766
 void svd(mat2 A, out mat2 U, out vec2 s, out mat2 V) 
 {
@@ -82,15 +84,99 @@ bool polarDecompose2x2(
     return true;
 }
 
-mat2 neohookeanKirchoff(mat2 F, float lambda, float mu)
+mat2 matrixExpOld(mat2 A)
+{
+    float m = 0.5 * (A[0][0] + A[1][1]);
+
+    mat2 B = A - m * mat2(1.0);
+
+    float delta2 = 0.25 * (A[0][0] - A[1][1]) *
+                           (A[0][0] - A[1][1])
+                   + A[1][0] * A[0][1];
+
+    float e = exp(m);
+
+    if (delta2 > 0.0)
+    {
+        float d = sqrt(delta2);
+        return e * (cosh(d) * mat2(1.0) + (sinh(d) / d) * B);
+    }
+    else if (delta2 < 0.0)
+    {
+        float w = sqrt(-delta2);
+        return e * (cos(w) * mat2(1.0) + (sin(w) / w) * B);
+    }
+    else
+    {
+        return e * (mat2(1.0) + B);
+    }
+}
+
+mat2 matrixExp(mat2 L)
+{
+    // Dimensionless incremental velocity gradient X = dt * L.
+    float x00 = L[0][0];
+    float x10 = L[0][1];
+    float x01 = L[1][0];
+    float x11 = L[1][1];
+
+    // Scalar and traceless components.
+    float q = 0.5 * (x00 + x11);
+    float h = 0.5 * (x00 - x11);
+
+    // Cayley-Hamilton invariant.
+    float t = fma(h, h, x01 * x10);
+
+    float C, S;
+
+    if (abs(t) < 0.1)
+    {
+        // Small-increment polynomial.
+        C = fma(t,
+                fma(t,
+                    fma(t, 1.0 / 720.0, 1.0 / 24.0),
+                    0.5),
+                1.0);
+
+        S = fma(t,
+                fma(t,
+                    fma(t, 1.0 / 5040.0, 1.0 / 120.0),
+                    1.0 / 6.0),
+                1.0);
+    }
+    else if (t > 0.0)
+    {
+        float d = sqrt(t);
+        C = cosh(d);
+        S = sinh(d) / d;
+    }
+    else
+    {
+        float w = sqrt(-t);
+        C = cos(w);
+        S = sin(w) / w;
+    }
+
+    float e = exp(q);
+
+    float alpha = e * C;
+    float beta  = e * S;
+
+    // GLSL mat2 constructor is column-major.
+    return mat2(
+        alpha + beta * h, beta * x10,
+        beta * x01,       alpha - beta * h
+    );
+}
+
+mat2 neoHookean(mat2 F, float lambda, float mu)
 {
 	float J = determinant(F);
 	mat2 F_T = transpose(F);
 	return mu * (F * F_T - mat2(1.0)) + (lambda * log(J)) * mat2(1.0);	
 }
 
-// Model uses neo-hookean stress. Can be changed to 
-void naccProject(
+void nonAssociativeCamClay(
     inout mat2 Fe_trial,
     float k,
     float mu,
@@ -101,8 +187,6 @@ void naccProject(
     out mat2 tau
 )
 {
-    mat2 I = mat2(1.0);
-
 	mat2 U, V;
     vec2 sigma;
 
@@ -227,8 +311,6 @@ void druckerPrager(
     inout float alpha,
     out mat2 tau)
 {
-    mat2 I = mat2(1.0);
-
 	mat2 U, V;
     vec2 sigma;
 
@@ -289,8 +371,6 @@ void vonMisesProject(
     out mat2 tau
 )
 {
-    mat2 I = mat2(1.0);
-
     mat2 U, V;
     vec2 sigma;
 
@@ -377,7 +457,7 @@ void viscosity(
     float avg = 0.5 * (C[1][0] + C[0][1]);
     mat2 D_dev = mat2(C[0][0] - trace, avg, avg, C[1][1] - trace);
 
-    tau += D_dev * dynamicViscosity;
+    tau += 2.0 * dynamicViscosity * D_dev;
 }
 
 void snowPlasticity(
@@ -413,4 +493,38 @@ void snowPlasticity(
     polarDecompose2x2(F, R, S);
 
     tau = 2.0 * mu * (F - R) * transpose(F) + lambda * J * (J - 1.0) * mat2(1.0);
+}
+
+void oldroysB(
+    float J,
+    inout mat2 bOB,
+    mat2 E,
+    mat2 C,
+    float dt,
+    float lambda,
+    float mu,
+    float muN,
+    float invWi,
+    out mat2 tau
+)
+{
+    float r = exp(-0.5 * dt * invWi);
+
+    // Second order strang splitting for Oldroyd-B tensor
+    // 1. Half relaxation
+    bOB = I + r * (bOB - I);
+
+    // 2. Deformation
+    bOB = E * bOB * transpose(E);
+
+    // 3. Half relaxation
+    bOB = I + r * (bOB - I);
+
+    //bOB = bOB + dt * ((C * bOB + bOB * transpose(C)) + invWi * (mat2(1.0) - bOB));
+
+    float JOB = sqrt(determinant(bOB));
+
+    mat2 bE = (J / JOB) * bOB;
+
+    tau = (mu * (bE - mat2(1.0)) + lambda * (J - 1) * mat2(1.0)) + (J * muN * 0.5) * (C + transpose(C));
 }

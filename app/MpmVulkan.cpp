@@ -145,10 +145,10 @@ struct alignas(8) Bin
 {
 	glm::mat2 F[BIN_SIZE]; // (8 + 8) * 64 = 1024
 	glm::mat2 affine[BIN_SIZE];
+	glm::mat2 plastic[BIN_SIZE];
 	glm::vec2 momentum[BIN_SIZE];
 	glm::vec2 position[BIN_SIZE]; // 8 * 32 = 256
 	float V0[BIN_SIZE]; // 4 * 32 = 128
-	float plastic[BIN_SIZE];
 	uint32_t materialId[BIN_SIZE]; // 4 * 32
 	// Max alignment = 8, so pad till nearest multiple of 8
 };
@@ -335,7 +335,7 @@ private:
 	std::vector<val::AllocatedBuffer> eraserBuffers;
 	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 10;
+	uint32_t dimensions = 1 << 9;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -360,7 +360,7 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 128.0f / dimensions;
+	float dx = 4.0f / dimensions;
 	float dt = 0.0001f;
 	uint32_t substeps = 30;
 	uint32_t scatterDelay = 8;
@@ -580,7 +580,8 @@ private:
 
 		std::vector<uil::InputData> naccInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("beta", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 1.0f, 0, "The cohesion parameter"),
 			uil::InputData("friction angle", uil::InputData::InputType::SLIDER_FLOAT, 1.0f, 90.0f, 20.0f, 0, "Internal friction angle"),
@@ -594,11 +595,11 @@ private:
 			[](const uil::Parameters& p) { return (6.0 * glm::sin(glm::radians(p[4]))) / (3.0f - glm::sin(glm::radians(p[4]))); }, // M
 			[](const uil::Parameters& p) { return p[5]; }, // xi
 		};
-		materialsManager->addMaterialType("nacc plasticity", naccInputs, naccConversions);
+		materialsManager->addMaterialType("Non-associative cam clay", naccInputs, naccConversions);
 
 		std::vector<uil::InputData> nadpInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1400.0f, 0, "Density in kg/m^2"),
-			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("Friction angle", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 90.0f, 38.0f, 0, "Initial friction angle without hardening"),
 			uil::InputData("Initial hardening", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.1f, 0, "How much initial little hardening affects the friction angle"),
@@ -614,11 +615,11 @@ private:
 			[](const uil::Parameters& p) { return glm::radians(p[5]); }, // h_2
 			[](const uil::Parameters& p) { return glm::radians(p[6]); }, // h_3
 		};
-		materialsManager->addMaterialType("nadp plasticity", nadpInputs, nadpConversions);
+		materialsManager->addMaterialType("drucker prager", nadpInputs, nadpConversions);
 
 		std::vector<uil::InputData> vonMisesInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("Yield strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0001f, 1000.0f, 30.0f, ImGuiSliderFlags_Logarithmic, "Resistance to plastic deformation in megapascal"),
 		};
@@ -628,11 +629,11 @@ private:
 			[](const uil::Parameters& p) { return p[1] / (2.0 + 2.0 * p[2]); }, // E and v to mu
 			[](const uil::Parameters& p) { return p[3] * 1000000.0f; }, // Megapascal to pascal
 		};
-		materialsManager->addMaterialType("Von-Mises plasticity", vonMisesInputs, vonMisesConversions);
+		materialsManager->addMaterialType("Von-Mises", vonMisesInputs, vonMisesConversions);
 
 		std::vector<uil::InputData> taitEOSInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("K", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000000.0f, 0, "Bulk modulus: Incompressability of material"),
+			uil::InputData("K", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Bulk modulus: Incompressability of material"),
 			uil::InputData("Gamma", uil::InputData::InputType::SLIDER_INT, 1, 10, 7, 0, "How sharply pressure rises with compression (as exponent) water = 7"),
 			uil::InputData("Dynamic viscosity", uil::InputData::InputType::INPUT_FLOAT, 0.0f, 2.0f, 0.0016f, 0, "Viscosity of the fluid in Pascal-seconds")
 		};
@@ -642,7 +643,7 @@ private:
 			[](const uil::Parameters& p) { return p[2]; }, // gamma
 			[](const uil::Parameters& p) { return p[3]; }, // dynamic viscosity
 		};
-		materialsManager->addMaterialType("Tait EOS plasticity", taitEOSInputs, taitEOSConversions);
+		materialsManager->addMaterialType("Tait EOS", taitEOSInputs, taitEOSConversions);
 
 		std::vector<uil::InputData> snowInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
@@ -659,9 +660,24 @@ private:
 			[](const uil::Parameters& p) { return p[3]; }, // Theta_C
 			[](const uil::Parameters& p) { return p[4]; }, // Theta_S
 			[](const uil::Parameters& p) { return p[5]; } // Xi
-
 		};
-		materialsManager->addMaterialType("Snow plasticity", snowInputs, snowConversions);
+		materialsManager->addMaterialType("Snow plasticity", snowInputs, snowConversions, 1.0f);
+
+		std::vector<uil::InputData> oldroysBInputs{
+			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 10000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.25f, 0, "Poisson ratio: Incompressability of material"),
+			uil::InputData("muN", uil::InputData::InputType::INPUT_FLOAT, 0.0f, 10.0f, 100.0f, 0, "Shear modulus: Resistance to shear of fluid in Pa"),
+			uil::InputData("Wi", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 1000000.0f, 1.0f, ImGuiSliderFlags_Logarithmic, "Weissenberg number: Modifies duration of elastic deformation")
+		};
+		std::vector<uil::Conversion> oldroysBConversions{
+			[](const uil::Parameters& p) { return p[0]; }, // rho
+			[](const uil::Parameters& p) { return p[1] * p[2] / ((1 + p[2]) * (1 - 2 * p[2])); }, // E and v to lambda
+			[](const uil::Parameters& p) { return p[1] / (2.0 + 2.0 * p[2]); }, // E and v to mu
+			[](const uil::Parameters& p) { return p[3]; }, // muN
+			[](const uil::Parameters& p) { return 1.0f / p[4]; } // invWi
+		};
+		materialsManager->addMaterialType("Oldroys B", oldroysBInputs, oldroysBConversions, 1.0f);
 						
 		materialsManager->createMaterial(0);
 		materialsManager->createMaterial(1);
@@ -669,6 +685,7 @@ private:
 		materialsManager->createMaterial(3);
 		materialsManager->createMaterial(4);
 		materialsManager->createMaterial(5);
+		materialsManager->createMaterial(6);
 
 		toolsManager.emplace(&materialsManager.value());
 		uiManager.emplace(uil::UIManager(&materialsManager.value(), &toolsManager.value()));

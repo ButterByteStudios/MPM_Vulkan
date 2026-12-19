@@ -55,9 +55,9 @@ namespace uil
         setDirty();
     }
 
-    void MaterialsManager::addMaterialType(std::string name, std::vector<InputData> inputs, std::vector<Conversion> conversions)
+    void MaterialsManager::addMaterialType(std::string name, std::vector<InputData> inputs, std::vector<Conversion> conversions, float defaultPlastic)
     {
-        materialTypes.push_back(MaterialType(materialTypes.size(), inputs, conversions));
+        materialTypes.push_back(MaterialType(materialTypes.size(), inputs, conversions, defaultPlastic));
         typeNames.push_back(name);
     }
 
@@ -153,10 +153,11 @@ namespace uil
         return changed;
     }
 
-    MaterialType::MaterialType(uint32_t index, std::vector<InputData> inputs, std::vector<Conversion> conversions) :
+    MaterialType::MaterialType(uint32_t index, std::vector<InputData> inputs, std::vector<Conversion> conversions, float defaultPlastic) :
         index(index),
         inputs(std::move(inputs)),
-        conversions(std::move(conversions))
+        conversions(std::move(conversions)),
+        defaultPlastic(defaultPlastic)
     {
     }
 

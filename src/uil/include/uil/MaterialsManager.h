@@ -72,8 +72,9 @@ namespace uil
 		std::vector<InputData> inputs;
 		std::vector<Conversion> conversions;
 		uint32_t index;
+		float defaultPlastic;
 
-		MaterialType(uint32_t index, std::vector<InputData> inputs, std::vector<Conversion> conversions);
+		MaterialType(uint32_t index, std::vector<InputData> inputs, std::vector<Conversion> conversions, float defaultPlastic);
 
 		MaterialLayout toMaterialLayout(const Material& mat);
 
@@ -102,7 +103,7 @@ namespace uil
 		void setDirty();
 		void setClean();
 
-		void addMaterialType(std::string, std::vector<InputData> inputs, std::vector<Conversion> conversions);
+		void addMaterialType(std::string, std::vector<InputData> inputs, std::vector<Conversion> conversions, float defaultPlastic = 0.0f);
 
 		void createMaterial(uint32_t type);
 

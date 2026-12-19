@@ -2,8 +2,7 @@
 
 #extension GL_EXT_shader_atomic_float: enable
 #extension GL_ARB_shading_language_include: enable
-#include "global.glsl"
-#include "constitutiveModels.glsl"
+#include "globalBuffers.glsl"
 
 layout(set = 1, binding = BIND_IUBO) uniform InteractUBO
 {
