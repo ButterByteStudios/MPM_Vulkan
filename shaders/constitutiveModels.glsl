@@ -508,9 +508,9 @@ void oldroysB(
     out mat2 tau
 )
 {
-    float r = exp(-0.5 * dt * invWi);
-
     // Second order strang splitting for Oldroyd-B tensor
+    float r = exp(-0.5 * dt * invWi);
+    
     // 1. Half relaxation
     bOB = I + r * (bOB - I);
 

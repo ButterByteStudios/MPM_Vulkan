@@ -646,12 +646,12 @@ private:
 		materialsManager->addMaterialType("Tait EOS", taitEOSInputs, taitEOSConversions);
 
 		std::vector<uil::InputData> snowInputs{
-			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 100000.0f, 0, "Young's modulus: Stiffness of material"),
-			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.25f, 0, "Poisson ratio: Incompressability of material"),
+			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 400.0f, 0, "Density in kg/m^2"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 140000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.2f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("Critical compression", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.025f, ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat, "Compressive strength before stiffening"),
 			uil::InputData("Critical stretch", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.0075f, ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat, "Tensile strength before weakening"),
-			uil::InputData("Hardening strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 30.0f, 20.0f, 0, "Weakening and strengthening of the material")
+			uil::InputData("Hardening strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 30.0f, 10.0f, 0, "Weakening and strengthening of the material")
 		};
 		std::vector<uil::Conversion> snowConversions{
 			[](const uil::Parameters& p) { return p[0]; }, // rho
