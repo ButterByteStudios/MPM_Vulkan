@@ -12,7 +12,7 @@ struct Bin
 	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] V0;
-	float[BIN_SIZE] hardening;
+	float[BIN_SIZE] plastic;
 	uint[BIN_SIZE] materialId;
 };
 

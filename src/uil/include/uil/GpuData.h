@@ -15,7 +15,7 @@ namespace uil
 		uint32_t seed = 0;
 		float V0 = 0;
 		uint32_t materialId = 0;
-		float hardening = 0;
+		float plastic = 0;
 		float angle = 0;
 		uint32_t brushType = 0;
 		float brushArea = 0;

@@ -223,10 +223,10 @@ namespace uil
         switch (inputType)
         {
         case InputType::INPUT_FLOAT:
-            changed |= ImGui::InputFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.3f", flags);
+            changed |= ImGui::InputFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.5f", flags);
             break;
         case InputType::SLIDER_FLOAT:
-            changed |= ImGui::SliderFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.3f", flags);
+            changed |= ImGui::SliderFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.5f", flags);
             break;
         case InputType::INPUT_INT:
             changed |= ImGui::InputFloat(("##" + inputName).c_str(), (float*)param, param1, param2, "%.0f", flags);

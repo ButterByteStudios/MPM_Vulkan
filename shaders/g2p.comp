@@ -349,15 +349,15 @@ void main()
 				break;
 			case NACC:
 				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
-				alpha = bins[mapBIndex].hardening[mapPIndex];
+				alpha = bins[mapBIndex].plastic[mapPIndex];
 				naccProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff);
-				bins[mapBIndex].hardening[mapPIndex] = alpha;
+				bins[mapBIndex].plastic[mapPIndex] = alpha;
 				break;
 			case NADP:
 				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
-				alpha = bins[mapBIndex].hardening[mapPIndex];
+				alpha = bins[mapBIndex].plastic[mapPIndex];
 				druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
-				bins[mapBIndex].hardening[mapPIndex] = alpha;
+				bins[mapBIndex].plastic[mapPIndex] = alpha;
 				break;
 			case VON_MISES:
 				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
@@ -369,6 +369,12 @@ void main()
 				F = mat2(sqrt(J));
 				taitEOS(J, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
 				viscosity(C, mats[materialId].params[I_DYN_VIS], kirchoff);
+				break;
+			case SNOW:
+				F = matrixExp(C * dt) * bins[mapBIndex].F[mapPIndex];
+				alpha = bins[mapBIndex].plastic[mapPIndex];
+				snowPlasticity(F, alpha, mats[materialId].params[I_THETA_C], mats[materialId].params[I_THETA_S], mats[materialId].params[I_MU], mats[materialId].params[I_LAMBDA], mats[materialId].params[I_XI], kirchoff);
+				bins[mapBIndex].plastic[mapPIndex] = alpha;
 				break;
 		}
 

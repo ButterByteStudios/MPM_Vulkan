@@ -35,6 +35,7 @@
 #define NADP (2)
 #define VON_MISES (3)
 #define TAIT_EOS (4)
+#define SNOW (5)
 
 
 #define G (4)
@@ -54,9 +55,11 @@
 #define I_H0 (3)
 #define I_TAU_Y (3)
 #define I_DYN_VIS (3)
+#define I_THETA_C (3)
 
 #define I_M (4)
 #define I_H1 (4)
+#define I_THETA_S (4)
 
 #define I_XI (5)
 #define I_H2 (5)
@@ -74,7 +77,7 @@ struct Bin
 	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] V0;
-	float[BIN_SIZE] hardening;
+	float[BIN_SIZE] plastic;
 	uint[BIN_SIZE] materialId;
 };
 

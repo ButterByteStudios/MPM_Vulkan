@@ -13,13 +13,81 @@ void svd(mat2 A, out mat2 U, out vec2 s, out mat2 V)
     U[1][1] = (s[1] != 0) ? (A[0][1] * V[1][0] + A[1][1] * V[1][1]) / s[1] : U[0][0];
 }
 
+bool polarDecompose2x2(
+    mat2 F,
+    out mat2 R,
+    out mat2 S
+) {
+    // GLSL mat2 indexing: F[column][row]
+    float a = F[0][0];
+    float c = F[0][1];
+    float b = F[1][0];
+    float d = F[1][1];
+
+    // Scale first to avoid overflow in subsequent calculations.
+    float scale = max(
+        max(abs(a), abs(b)),
+        max(abs(c), abs(d))
+    );
+
+    if (scale == 0.0) {
+        R = mat2(1.0);
+        S = mat2(0.0);
+        return false;
+    }
+
+    float ia = a / scale;
+    float ib = b / scale;
+    float ic = c / scale;
+    float id = d / scale;
+
+    // Reject inverted configurations.
+    float detF = ia * id - ib * ic;
+
+    if (detF <= 0.0) {
+        R = mat2(1.0);
+        S = F;
+        return false;
+    }
+
+    // Analytical 2D polar rotation.
+    float x = ia + id;
+    float y = ic - ib;
+
+    // Stable normalization.
+    float m = max(abs(x), abs(y));
+
+    if (m == 0.0) {
+        R = mat2(1.0);
+        S = F;
+        return false;
+    }
+
+    x /= m;
+    y /= m;
+
+    float invLen = inversesqrt(x * x + y * y);
+
+    float co = x * invLen;
+    float si = y * invLen;
+
+    R = mat2(
+        vec2(co, si),
+        vec2(-si, co)
+    );
+
+    // Right stretch: S = transpose(R) * F
+    S = transpose(R) * F;
+
+    return true;
+}
+
 mat2 neohookeanKirchoff(mat2 F, float lambda, float mu)
 {
 	float J = determinant(F);
 	mat2 F_T = transpose(F);
 	return mu * (F * F_T - mat2(1.0)) + (lambda * log(J)) * mat2(1.0);	
 }
-
 
 // Model uses neo-hookean stress. Can be changed to 
 void naccProject(
@@ -295,13 +363,12 @@ void taitEOS(
     out mat2 tau
 )
 {
-    float pressure = k / gamma * (pow(J, -gamma) - 1);
-
+    float pressure = k / gamma * (pow(J, -gamma) - 1.0);
     tau = J * -pressure * mat2(1.0);
 }
 
 void viscosity(
-    in mat2 C,
+    mat2 C,
     float dynamicViscosity,
     inout mat2 tau
 )
@@ -311,4 +378,39 @@ void viscosity(
     mat2 D_dev = mat2(C[0][0] - trace, avg, avg, C[1][1] - trace);
 
     tau += D_dev * dynamicViscosity;
+}
+
+void snowPlasticity(
+    inout mat2 F,
+    inout float Jp,
+    float theta_c,
+    float theta_s,
+    float mu,
+    float lambda,
+    float xi,
+    out mat2 tau
+)
+{
+    mat2 U;
+    vec2 sig;
+    mat2 V;
+    svd(F,  U, sig, V);
+
+    sig = clamp(sig, 1.0 - theta_c, 1.0 + theta_s);
+
+    // Plasticity
+    float oldJ = determinant(F);
+    F = U * mat2(sig.x, 0.0, 0.0, sig.y) * transpose(V);
+    float J = determinant(F);
+    Jp *= oldJ / J;
+
+    // Hardening
+    mu = mu * exp(xi * (1.0 - Jp));
+    lambda = lambda * exp(xi * (1.0 - Jp));
+
+    mat2 R;
+    mat2 S;
+    polarDecompose2x2(F, R, S);
+
+    tau = 2.0 * mu * (F - R) * transpose(F) + lambda * J * (J - 1.0) * mat2(1.0);
 }

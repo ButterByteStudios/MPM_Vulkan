@@ -104,7 +104,7 @@ void main()
 	binsOut[nextBIndex].F[nextPIndex] = binsIn[mapBIndex].F[mapPIndex];
 	binsOut[nextBIndex].position[nextPIndex] = cellPos;
 	binsOut[nextBIndex].V0[nextPIndex] = binsIn[mapBIndex].V0[mapPIndex];
-	binsOut[nextBIndex].hardening[nextPIndex] = binsIn[mapBIndex].hardening[mapPIndex];
+	binsOut[nextBIndex].plastic[nextPIndex] = binsIn[mapBIndex].plastic[mapPIndex];
 	binsOut[nextBIndex].materialId[nextPIndex] = binsIn[mapBIndex].materialId[mapPIndex];
 
 	mapOut[nextBIndex].map[nextPIndex] = nextBIndex * BIN_SIZE + nextPIndex;

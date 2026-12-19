@@ -46,7 +46,7 @@ namespace uil
         gpuData.brushShape = brushShape;
         gpuData.seed = seed;
         gpuData.materialId = materialId;
-        gpuData.hardening = -hardening;
+        gpuData.plastic = plastic;
 
         float distance = glm::length(newPos - smoothPos);
         float diameter = 2.0f * brushRadius;
@@ -239,7 +239,7 @@ namespace uil
                 particleDensity = 1;
         }
 
-        changed |= ImGui::InputFloat("Hardening", &hardening, 0.01f, 0.1f, "%.2f", 0);
+        changed |= ImGui::InputFloat("Plastic history value", &plastic, 0.01f, 0.1f, "%.2f", 0);
 
         if (!autoRotate && brushMode != 0)
             changed |= ImGui::SliderFloat("Angle", &angle, 0.0f, 180.0f, "%.1f", 0);

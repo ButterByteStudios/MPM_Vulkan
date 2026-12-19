@@ -148,7 +148,7 @@ struct alignas(8) Bin
 	glm::vec2 momentum[BIN_SIZE];
 	glm::vec2 position[BIN_SIZE]; // 8 * 32 = 256
 	float V0[BIN_SIZE]; // 4 * 32 = 128
-	float hardening[BIN_SIZE];
+	float plastic[BIN_SIZE];
 	uint32_t materialId[BIN_SIZE]; // 4 * 32
 	// Max alignment = 8, so pad till nearest multiple of 8
 };
@@ -335,7 +335,7 @@ private:
 	std::vector<val::AllocatedBuffer> eraserBuffers;
 	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 8;
+	uint32_t dimensions = 1 << 10;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -360,8 +360,8 @@ private:
 	float sensitivity = 1.0f;
 	float scrollSensitivity = 0.05f;
 
-	float dx = 32.0f / dimensions;
-	float dt = 0.0005f;
+	float dx = 128.0f / dimensions;
+	float dt = 0.0001f;
 	uint32_t substeps = 30;
 	uint32_t scatterDelay = 8;
 	glm::vec2 cameraPos = glm::vec2(0.0);
@@ -643,12 +643,32 @@ private:
 			[](const uil::Parameters& p) { return p[3]; }, // dynamic viscosity
 		};
 		materialsManager->addMaterialType("Tait EOS plasticity", taitEOSInputs, taitEOSConversions);
+
+		std::vector<uil::InputData> snowInputs{
+			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 100000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.25f, 0, "Poisson ratio: Incompressability of material"),
+			uil::InputData("Critical compression", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.025f, ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat, "Compressive strength before stiffening"),
+			uil::InputData("Critical stretch", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 0.0075f, ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat, "Tensile strength before weakening"),
+			uil::InputData("Hardening strength", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 30.0f, 20.0f, 0, "Weakening and strengthening of the material")
+		};
+		std::vector<uil::Conversion> snowConversions{
+			[](const uil::Parameters& p) { return p[0]; }, // rho
+			[](const uil::Parameters& p) { return p[1] * p[2] / ((1 + p[2]) * (1 - 2 * p[2])); }, // E and v to lambda
+			[](const uil::Parameters& p) { return p[1] / (2.0 + 2.0 * p[2]); }, // E and v to mu
+			[](const uil::Parameters& p) { return p[3]; }, // Theta_C
+			[](const uil::Parameters& p) { return p[4]; }, // Theta_S
+			[](const uil::Parameters& p) { return p[5]; } // Xi
+
+		};
+		materialsManager->addMaterialType("Snow plasticity", snowInputs, snowConversions);
 						
 		materialsManager->createMaterial(0);
 		materialsManager->createMaterial(1);
 		materialsManager->createMaterial(2);
 		materialsManager->createMaterial(3);
 		materialsManager->createMaterial(4);
+		materialsManager->createMaterial(5);
 
 		toolsManager.emplace(&materialsManager.value());
 		uiManager.emplace(uil::UIManager(&materialsManager.value(), &toolsManager.value()));
