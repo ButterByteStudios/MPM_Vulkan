@@ -100,6 +100,11 @@ struct Material
 	float b;
 };
 
+struct GridBlock
+{
+	vec2 v[16];
+};
+
 uint compact1by1(uint x)
 {
 	x &= 0x55555555;                  // x = -f-e -d-c -b-a -9-8 -7-6 -5-4 -3-2 -1-0
@@ -161,4 +166,21 @@ vec3 qw(float x)
         fma(-b, b, 0.75),
         0.5 * c * c
     );
+}
+
+float qw0(float x)
+{
+	float xp = 1.5 + x;
+	return 0.5 * xp * xp;
+}
+
+float qw1(float x)
+{
+    return fma(-x, x, 0.75);
+}
+
+float qw2(float x)
+{
+	float xp = x - 1.5;
+	return 0.5 * xp * xp;
 }

@@ -36,7 +36,7 @@ layout(set = 2, std430, binding = BIND_MW) buffer MapSSBOIn
 
 layout(set = 0, std430, binding = BIND_V) writeonly buffer GridVelocitySSBOOut
 {
-	vec2 vGrid[];
+	GridBlock vGrid[];
 };
 
 layout(set = 0, std430, binding = BIND_MAT) buffer MaterialsSSBOIn
@@ -44,29 +44,13 @@ layout(set = 0, std430, binding = BIND_MAT) buffer MaterialsSSBOIn
 	Material mats[];
 };
 
-float qw0(float x)
-{
-	float xp = 1.5 + x;
-	return 0.5 * xp * xp;
-}
-
-float qw1(float x)
-{
-    return fma(-x, x, 0.75);
-}
-
-float qw2(float x)
-{
-	float xp = x - 1.5;
-	return 0.5 * xp * xp;
-}
-
 // Eacg workgroup processes 4 cells (a block row of consecutive indices). 4 get dispatched per block and each cell gets 8 threads (128 / 16)
 layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-    uint block = gridBlockOffset[gl_WorkGroupID.x] << 4;
+    uint gridBlockIndex = gridBlockOffset[gl_WorkGroupID.x];
+    uint block = gridBlockIndex << 4;
 
     uint cellInstance = gl_LocalInvocationID.x >> 3;
 
@@ -186,8 +170,6 @@ void main()
     // Store weight sums as well for volume reconstruction?
     if (particleInstance == 7u)
     {
-        uint cell = block + cellInBlock;
-
         bool left = cellX <= 4;
         bool right = cellX >= pubo.dimensions - 4;
         bool down = cellY <= 4;
@@ -197,7 +179,7 @@ void main()
 
         if (m == 0)
         {
-            vGrid[cell] = vec2(0);
+            vGrid[gridBlockIndex].v[cellInBlock] = vec2(0);
             return;
         }
 
@@ -256,6 +238,6 @@ void main()
         float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
 
 	    // Convert momentum to velocity
-	    vGrid[cell] = clamp((mom / m), -cflSpeed, cflSpeed);
+	    vGrid[gridBlockIndex].v[cellInBlock] = clamp((mom / m), -cflSpeed, cflSpeed);
     }
 }

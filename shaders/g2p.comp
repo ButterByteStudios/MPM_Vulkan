@@ -7,7 +7,7 @@
 
 layout(set = 0, std430, binding = BIND_V) readonly buffer GridVelocitySSBOIn
 {
-	vec2 vGrid[];
+	GridBlock vGrid[];
 };
 
 layout(set = 0, std430, binding = BIND_H) writeonly buffer BlockHistogramSSBOOut
@@ -156,17 +156,18 @@ void main()
 	uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
 	uint mapPIndex = mapParticle & BIN_MASK;
 
+	uvec2 blockCoords = shBlockCellCoords >> 2;
 	uvec2 blockCellCoords = shBlockCellCoords;
 
 	// Subblock x/y represent the subblock offsets determined by the bin
 	uint subblockIndex = pIndex >> 4; // pIndex / 16
-	uint subblockCellX = (subblockIndex & 1) << LOG2_G;
-	uint subblockCellY = (subblockIndex >> 1) << LOG2_G;
+	uint subblockCellX = subblockIndex & 1;
+	uint subblockCellY = subblockIndex >> 1;
 	uint localIndex = pIndex & 15u; // pIndex % 16
 
-	uint gridSubblockCellIndex = lossyMorton(blockCellCoords.x + subblockCellX, blockCellCoords.y + subblockCellY) + localIndex;
+	uint gridSubblockIndex = morton(blockCoords.x + subblockCellX, blockCoords.y + subblockCellY);
 
-	shVRGrid[pIndex] = vGrid[gridSubblockCellIndex];
+	shVRGrid[pIndex] = vGrid[gridSubblockIndex].v[localIndex];
 
 	float invD = 4.0 * invDx * invDx;
 	float dtInvD = dt * invD;
@@ -328,8 +329,7 @@ void main()
 	if (localIndex == 0)
 	{
 		// Grid blocks can overlap, so its atomic for safety
-		uint gridBlock = gridSubblockCellIndex >> 4;
-		if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
-			gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
+		if (atomicOr(gridBlockFlag[gridSubblockIndex], 1u) == 0)
+			gridBlockOffset[atomicAdd(gridX, 1u)] = gridSubblockIndex;
 	}
 }
