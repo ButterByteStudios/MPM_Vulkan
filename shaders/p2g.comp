@@ -36,7 +36,7 @@ layout(set = 2, std430, binding = BIND_MW) buffer MapSSBOIn
 
 layout(set = 0, std430, binding = BIND_V) writeonly buffer GridVelocitySSBOOut
 {
-	GridBlock vGrid[];
+	vec2 vGrid[];
 };
 
 layout(set = 0, std430, binding = BIND_MAT) buffer MaterialsSSBOIn
@@ -44,13 +44,29 @@ layout(set = 0, std430, binding = BIND_MAT) buffer MaterialsSSBOIn
 	Material mats[];
 };
 
-// Each workgroup processes 4 cells (a block row of consecutive indices). 4 get dispatched per block and each cell gets 8 threads (128 / 16)
+float qw0(float x)
+{
+	float xp = 1.5 + x;
+	return 0.5 * xp * xp;
+}
+
+float qw1(float x)
+{
+    return fma(-x, x, 0.75);
+}
+
+float qw2(float x)
+{
+	float xp = x - 1.5;
+	return 0.5 * xp * xp;
+}
+
+// Eacg workgroup processes 4 cells (a block row of consecutive indices). 4 get dispatched per block and each cell gets 8 threads (128 / 16)
 layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-    uint gridBlockIndex = gridBlockOffset[gl_WorkGroupID.x];
-    uint block = gridBlockIndex << 4;
+    uint block = gridBlockOffset[gl_WorkGroupID.x] << 4;
 
     uint cellInstance = gl_LocalInvocationID.x >> 3;
 
@@ -65,13 +81,11 @@ void main()
 
     uint particleInstance = gl_LocalInvocationID.x & 7u;
 
-    vec2 mMom = vec2(0.0);
-    float mM = 0.0;
+    vec2 mom = vec2(0.0);
+    float m = 0.0;
+    float vol = 0.0;
+    float str = 0.0;
 
-    vec2 pMom = vec2(0.0);
-    float pM = 0.0;
-
-    // -1 to 0 for min grid. -1 to 1 for plus grid
     for (int x = -1; x <= 1; x++)
     {
         for (int y = -1; y <= 1; y++)
@@ -96,10 +110,15 @@ void main()
 
             uint baseBin = binOffsets[cellIndex >> 4] + binOffset;
 
-            for (uint i = 0; i < particleCount; i+=8u)
+            for (int i = 0; i < particleCount; i+=8)
             {
                 uint totalParticleIndex = particleOffset + i + particleInstance;
                 uint pIndex = totalParticleIndex & BIN_MASK;
+
+                vec2 momentum = vec2(0.0);
+                float mass = 0.0;
+                float strain = 0.0;
+                float volume = 0.0;
 
                 if (totalParticleIndex < particleCount + particleOffset)
                 {   
@@ -109,40 +128,47 @@ void main()
                     uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
                     uint mapPIndex = mapParticle & BIN_MASK;
 
-                    if (x >= 0 && y >= 0)
+                    vec2 d = cellCoords - bins[mapBIndex].position[mapPIndex];
+
+                    float uw;
+                    float vw;
+
+                    switch (x)
                     {
-                        // p grid
-                        vec2 d = cellCoords - bins[mapBIndex].position[mapPIndex] + 0.25;
-
-                        float uw = ckW(d.x);
-                        float vw = ckW(d.y);
-
-                        pMom += uw * vw *
-                            (bins[mapBIndex].affine[mapPIndex] * d * pubo.dx
-                            + bins[mapBIndex].momentum[mapPIndex]);
-                        
-                        float rho = mats[bins[mapBIndex].materialId[mapPIndex]].params[I_RHO];
-                        pM += uw * vw * bins[mapBIndex].V0[mapPIndex] * rho;
+                        case -1:
+                            uw = qw2(d.x);
+                            break;
+                        case 0:
+                            uw = qw1(d.x);
+                            break;
+                        case 1:
+                            uw = qw0(d.x);
+                            break;
                     }
 
+                    switch (y)
                     {
-                        // m grid
-                        vec2 d = cellCoords - bins[mapBIndex].position[mapPIndex] - 0.25;
-
-                        if (abs(d.x) >= 1.0 || abs(d.y) >= 1.0)
-                            continue;
-
-                        float uw = ckW(d.x);
-                        float vw = ckW(d.y);
-
-                        mMom += uw * vw *
-                            (bins[mapBIndex].affine[mapPIndex] * d * pubo.dx
-                            + bins[mapBIndex].momentum[mapPIndex]);
-                        
-                        float rho = mats[bins[mapBIndex].materialId[mapPIndex]].params[I_RHO];
-                        mM += uw * vw * bins[mapBIndex].V0[mapPIndex] * rho;
+                        case -1:
+                            vw = qw2(d.y);
+                            break;
+                        case 0:
+                            vw = qw1(d.y);
+                            break;
+                        case 1:
+                            vw = qw0(d.y);
+                            break;
                     }
+
+                    momentum = uw * vw *
+                        (bins[mapBIndex].affine[mapPIndex] * d * pubo.dx
+                        + bins[mapBIndex].momentum[mapPIndex]);
+                    
+                    float rho = mats[bins[mapBIndex].materialId[mapPIndex]].params[I_RHO];
+                    mass = uw * vw * bins[mapBIndex].V0[mapPIndex] * rho;
                 }
+
+                m += mass;
+                mom += momentum;
             }
         }
     }
@@ -153,160 +179,83 @@ void main()
     // -------8-------8
     // ---------------16
 
-    mMom = subgroupClusteredAdd(mMom, 8);
-    mM = subgroupClusteredAdd(mM, 8);
-
-    pMom = subgroupClusteredAdd(pMom, 8);
-    pM = subgroupClusteredAdd(pM, 8);
+    mom = subgroupClusteredAdd(mom, 8);
+    m = subgroupClusteredAdd(m, 8);
 
     // Possibly extract max velocity from here somehow? maybe first get the block max with shared memory atomics and then the total max somehow. Could be with atomics
     // Store weight sums as well for volume reconstruction?
-    if (particleInstance == 0u)
+    if (particleInstance == 7u)
     {
-        if (mM == 0)
-        {
-            vGrid[gridBlockIndex].mMomX[cellInBlock] = 0;
-            vGrid[gridBlockIndex].mMomY[cellInBlock] = 0;
-            return;
-        }
-        
-        bool left = cellX <= 4;
-        bool right = cellX >= pubo.dimensions - 4;
-        bool down = cellY <= 4;
-        bool up = cellY >= pubo.dimensions - 4;
-        
-        mMom += (vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt) * mM;
-
-        if (right)
-        {
-            float j_n = max(mMom.x, 0);
-            float j_t = abs(mMom.y);
-
-            if (j_t <= pubo.staticFriction * j_n)
-                mMom.y = 0;
-            else
-                mMom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(mMom.y);
-
-            mMom.x = min(0, mMom.x);
-        }
-
-        if (left)
-        {
-            float j_n = max(-mMom.x, 0);
-            float j_t = abs(mMom.y);
-
-            if (j_t <= pubo.staticFriction * j_n)
-                mMom.y = 0;
-            else
-                mMom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(mMom.y);
-            
-            mMom.x = max(0, mMom.x);
-        }
-
-        if (up)
-        {
-            float j_n = max(mMom.y, 0);
-            float j_t = abs(mMom.x);
-
-            if (j_t <= pubo.staticFriction * j_n)
-                mMom.x = 0;
-            else
-                mMom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(mMom.x);
-
-            mMom.y = min(0, mMom.y);
-        }
-
-        if (down)
-        {
-            float j_n = max(-mMom.y, 0);
-            float j_t = abs(mMom.x);
-
-            if (j_t <= pubo.staticFriction * j_n)
-                mMom.x = 0;
-            else
-                mMom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(mMom.x);
-
-            mMom.y = max(0, mMom.y);
-        }
-        float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
-
-	    // Convert mMomentum to velocity
-	    vGrid[gridBlockIndex].mMomX[cellInBlock] = clamp((mMom.x / mM), -cflSpeed, cflSpeed);
-	    vGrid[gridBlockIndex].mMomY[cellInBlock] = clamp((mMom.y / mM), -cflSpeed, cflSpeed);
-    }
-
-    if (particleInstance == 1u)
-    {
-        if (pM == 0)
-        {
-            vGrid[gridBlockIndex].pMomX[cellInBlock] = 0;
-            vGrid[gridBlockIndex].pMomY[cellInBlock] = 0;
-            return;
-        }
+        uint cell = block + cellInBlock;
 
         bool left = cellX <= 4;
         bool right = cellX >= pubo.dimensions - 4;
         bool down = cellY <= 4;
         bool up = cellY >= pubo.dimensions - 4;
         
-        pMom += (vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt) * pM;
+        mom += (vec2(0, -9.81 * pubo.dt) + pubo.speed * pubo.dt) * m;
+
+        if (m == 0)
+        {
+            vGrid[cell] = vec2(0);
+            return;
+        }
 
         if (right)
         {
-            float j_n = max(pMom.x, 0);
-            float j_t = abs(pMom.y);
+            float j_n = max(mom.x, 0);
+            float j_t = abs(mom.y);
 
             if (j_t <= pubo.staticFriction * j_n)
-                pMom.y = 0;
+                mom.y = 0;
             else
-                pMom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(pMom.y);
+                mom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.y);
 
-            pMom.x = min(0, pMom.x);
+            mom.x = min(0, mom.x);
         }
 
         if (left)
         {
-            float j_n = max(-pMom.x, 0);
-            float j_t = abs(pMom.y);
+            float j_n = max(-mom.x, 0);
+            float j_t = abs(mom.y);
 
             if (j_t <= pubo.staticFriction * j_n)
-                pMom.y = 0;
+                mom.y = 0;
             else
-                pMom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(pMom.y);
+                mom.y -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.y);
             
-            pMom.x = max(0, pMom.x);
+            mom.x = max(0, mom.x);
         }
 
         if (up)
         {
-            float j_n = max(pMom.y, 0);
-            float j_t = abs(pMom.x);
+            float j_n = max(mom.y, 0);
+            float j_t = abs(mom.x);
 
             if (j_t <= pubo.staticFriction * j_n)
-                pMom.x = 0;
+                mom.x = 0;
             else
-                pMom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(pMom.x);
+                mom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.x);
 
-            pMom.y = min(0, pMom.y);
+            mom.y = min(0, mom.y);
         }
 
         if (down)
         {
-            float j_n = max(-pMom.y, 0);
-            float j_t = abs(pMom.x);
+            float j_n = max(-mom.y, 0);
+            float j_t = abs(mom.x);
 
             if (j_t <= pubo.staticFriction * j_n)
-                pMom.x = 0;
+                mom.x = 0;
             else
-                pMom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(pMom.x);
+                mom.x -= min(j_t, pubo.dynamicFriction * j_n) * sign(mom.x);
 
-            pMom.y = max(0, pMom.y);
+            mom.y = max(0, mom.y);
         }
 
         float cflSpeed = 0.1 * pubo.dx * pubo.invDt;
 
-	    // Convert pMomentum to velocity
-	    vGrid[gridBlockIndex].pMomX[cellInBlock] = clamp((pMom.x / pM), -cflSpeed, cflSpeed);
-	    vGrid[gridBlockIndex].pMomY[cellInBlock] = clamp((pMom.y / pM), -cflSpeed, cflSpeed);
+	    // Convert momentum to velocity
+	    vGrid[cell] = clamp((mom / m), -cflSpeed, cflSpeed);
     }
 }

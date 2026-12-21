@@ -93,7 +93,7 @@ void main()
 	vec2 cellPos = binsIn[mapBIndex].position[mapPIndex];
 
 	// Find block index from pos = (floor(cellpos + 0.5) - 2) / 4
-	uint cellIndex = partialMorton(uint(cellPos.x - 1.25), uint(cellPos.y - 1.25));
+	uint cellIndex = partialMorton(uint(cellPos.x - 1.5), uint(cellPos.y - 1.5));
 
 	uint particleInCell = mapIn[bIndex].particleInCell[pIndex];
 	uint offset = cellOffset[cellIndex] + particleInCell;
@@ -105,9 +105,7 @@ void main()
 
 	binsOut[nextBIndex].position[nextPIndex] = cellPos;
 	binsOut[nextBIndex].V0[nextPIndex] = binsIn[mapBIndex].V0[mapPIndex];
-	//binsOut[nextBIndex].momentum[nextPIndex] = binsIn[mapBIndex].momentum[mapPIndex];
-	//binsOut[nextBIndex].affine[nextPIndex] = binsIn[mapBIndex].affine[mapPIndex];
-
+	
 	switch (matId)
 	{
 		case 1:
