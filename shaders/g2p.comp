@@ -7,7 +7,7 @@
 
 layout(set = 0, std430, binding = BIND_V) readonly buffer GridVelocitySSBOIn
 {
-	vec2 vGrid[];
+	GridBlock vGrid[];
 };
 
 layout(set = 0, std430, binding = BIND_H) writeonly buffer BlockHistogramSSBOOut
@@ -131,8 +131,10 @@ layout(local_size_x = BIN_SIZE, local_size_y = 1, local_size_z = 1) in;
 // Cell = a suffix denoting the prefix is in cellspace
 // Index = a suffix denoting the prefix is a flattened index
 
-shared vec2 shVRGrid[GBlock];
-shared uvec2 shBlockCellCoords;
+// Also make aosoa?
+shared vec2 shMVRGrid[GBlock];
+shared vec2 shPVRGrid[GBlock];
+shared uvec2 shBlockCoords;
 
 void main()
 {
@@ -147,7 +149,8 @@ void main()
 	if (pIndex == 0)
 	{
 		uint sampleParticle = map[bIndex].map[0];
-		shBlockCellCoords = uvec2(bins[sampleParticle >> LOG2_BIN_SIZE].position[sampleParticle & BIN_MASK] - 1.5) & ~0x3;
+		// Add 0.25 for negative shift. Add 0.5 for rounding. Subtract 2 to adjust for block offset
+		shBlockCoords = uvec2(bins[sampleParticle >> LOG2_BIN_SIZE].position[sampleParticle & BIN_MASK] - 1.25) >> 2;
 	}
 
 	barrier();
@@ -156,20 +159,19 @@ void main()
 	uint mapBIndex = mapParticle >> LOG2_BIN_SIZE;
 	uint mapPIndex = mapParticle & BIN_MASK;
 
-	uvec2 blockCellCoords = shBlockCellCoords;
+	uvec2 blockCoords = shBlockCoords;
+	uvec2 blockCellCoords = shBlockCoords << 2;
 
 	// Subblock x/y represent the subblock offsets determined by the bin
 	uint subblockIndex = pIndex >> 4; // pIndex / 16
-	uint subblockCellX = (subblockIndex & 1) << LOG2_G;
-	uint subblockCellY = (subblockIndex >> 1) << LOG2_G;
+	uint subblockX = subblockIndex & 1;
+	uint subblockY = subblockIndex >> 1;
 	uint localIndex = pIndex & 15u; // pIndex % 16
 
-	uint gridSubblockCellIndex = lossyMorton(blockCellCoords.x + subblockCellX, blockCellCoords.y + subblockCellY) + localIndex;
+	uint gridSubblockIndex = morton(blockCoords.x + subblockX, blockCoords.y + subblockY);
 
-	shVRGrid[pIndex] = vGrid[gridSubblockCellIndex];
-
-	float invD = 4.0 * invDx * invDx;
-	float dtInvD = dt * invD;
+	shMVRGrid[pIndex] = vec2(vGrid[gridSubblockIndex].mMomX[localIndex], vGrid[gridSubblockIndex].mMomY[localIndex]);
+	shPVRGrid[pIndex] = vec2(vGrid[gridSubblockIndex].pMomX[localIndex], vGrid[gridSubblockIndex].pMomY[localIndex]);
 
 	barrier();
 
@@ -180,75 +182,100 @@ void main()
 	{
 		vec2 cellPosition = bins[mapBIndex].position[mapPIndex];
 
-		uvec2 coords = ivec2(cellPosition - 0.5);
+		// mCoords
+		uvec2 coords = uvec2(cellPosition + 0.25);
 		uvec2 coordsInBlock = coords - blockCellCoords;
-		
-		vec2 d = coords - cellPosition;
+
+		vec2 d = vec2(coords) - cellPosition - 0.25;
 
 		float dx0 = d.x * dx;
 		float dx1 = fma(d.x, dx, dx);
-		float dx2 = fma(d.x, dx, dx + dx);
 
 		float dy0 = d.y * dx;
 		float dy1 = fma(d.y, dx, dx);
-		float dy2 = fma(d.y, dx, dx + dx);
 
-		vec3 wu = qw(d.x);
-		vec3 wv = qw(d.y);
+		float uw0 = ckW(d.x);
+		float uw1 = ckW(d.x + 1.0);
+		float vw0 = ckW(d.y);
+		float vw1 = ckW(d.y + 1.0);
+		
+		float w00 = uw0 * vw0;
+        float w10 = uw1 * vw0;
+		float w01 = uw0 * vw1;
+        float w11 = uw1 * vw1;
 
-		mat3 w = outerProduct(wv, wu);
+		vec2 v00 = w00 * shMVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 0)];
+		vec2 v10 = w10 * shMVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 0)];
 
-		int sx0 = gridStepX(coordsInBlock.x);
-		int sx1 = gridStepX(coordsInBlock.x + 1u);
+		vec2 v01 = w01 * shMVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 1)];
+		vec2 v11 = w11 * shMVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 1)];
 
-		int sy0 = gridStepY(coordsInBlock.y);
-		int sy1 = gridStepY(coordsInBlock.y + 1u);
+		vec2 v = v00 + v10 +
+				v01 + v11;
 
-		uint i00 = gridSubblockBlockIndex(coordsInBlock.x, coordsInBlock.y);
-
-		uint i10 = uint(int(i00) + sx0);
-		uint i20 = uint(int(i10) + sx1);
-
-		uint i01 = uint(int(i00) + sy0);
-		uint i11 = uint(int(i10) + sy0);
-		uint i21 = uint(int(i20) + sy0);
-
-		uint i02 = uint(int(i01) + sy1);
-		uint i12 = uint(int(i11) + sy1);
-		uint i22 = uint(int(i21) + sy1);
-
-		vec2 v00 = w[0][0] * shVRGrid[i00];
-		vec2 v10 = w[1][0] * shVRGrid[i10];
-		vec2 v20 = w[2][0] * shVRGrid[i20];
-
-		vec2 v01 = w[0][1] * shVRGrid[i01];
-		vec2 v11 = w[1][1] * shVRGrid[i11];
-		vec2 v21 = w[2][1] * shVRGrid[i21];
-
-		vec2 v02 = w[0][2] * shVRGrid[i02];
-		vec2 v12 = w[1][2] * shVRGrid[i12];
-		vec2 v22 = w[2][2] * shVRGrid[i22];
-
-		vec2 v = v00 + v10 + v20 + 
-				v01 + v11 + v21 + 
-				v02 + v12 + v22;
+		mat2 D_inv = mat2(0.0);
+		D_inv += w00 * outerProduct(vec2(dx0, dy0), vec2(dx0, dy0));
+		D_inv += w10 * outerProduct(vec2(dx1, dy0), vec2(dx1, dy0));
+		D_inv += w01 * outerProduct(vec2(dx0, dy1), vec2(dx0, dy1));
+		D_inv += w11 * outerProduct(vec2(dx1, dy1), vec2(dx1, dy1));
 
 		mat2 C = mat2(0);
-		C[0] = ((v00 + v01 + v02) * dx0 +
-			(v10 + v11 + v12) * dx1 + 
-			(v20 + v21 + v22) * dx2) * invD;
+		C += outerProduct(v00, vec2(dx0, dy0));
+		C += outerProduct(v10, vec2(dx1, dy0));
+		C += outerProduct(v01, vec2(dx0, dy1));
+		C += outerProduct(v11, vec2(dx1, dy1));
 
-		C[1] = (dy0 * (v00 + v10 + v20) +
-			dy1 * (v01 + v11 + v21) +
-			dy2 * (v02 + v12 + v22)) * invD;
+		// pCoords
+		coords = uvec2(cellPosition - 0.25);
+		coordsInBlock = coords - blockCellCoords;
 
+		d = vec2(coords) - cellPosition + 0.25;
+
+		dx0 = d.x * dx;
+		dx1 = fma(d.x, dx, dx);
+
+		dy0 = d.y * dx;
+		dy1 = fma(d.y, dx, dx);
+
+		uw0 = ckW(d.x);
+		uw1 = ckW(d.x + 1.0);
+		vw0 = ckW(d.y);
+		vw1 = ckW(d.y + 1.0);
+
+		w00 = uw0 * vw0;
+        w10 = uw1 * vw0;
+		w01 = uw0 * vw1;
+        w11 = uw1 * vw1;
+
+		v00 = w00 * shPVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 0)];
+		v10 = w10 * shPVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 0)];
+
+		v01 = w01 * shPVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 0, coordsInBlock.y + 1)];
+		v11 = w11 * shPVRGrid[gridSubblockBlockIndex(coordsInBlock.x + 1, coordsInBlock.y + 1)];
+
+		v = 0.5 * (v + v00 + v10 + v01 + v11);
+
+		D_inv += w00 * outerProduct(vec2(dx0, dy0), vec2(dx0, dy0));
+		D_inv += w10 * outerProduct(vec2(dx1, dy0), vec2(dx1, dy0));
+		D_inv += w01 * outerProduct(vec2(dx0, dy1), vec2(dx0, dy1));
+		D_inv += w11 * outerProduct(vec2(dx1, dy1), vec2(dx1, dy1));
+
+		C += outerProduct(v00, vec2(dx0, dy0));
+		C += outerProduct(v10, vec2(dx1, dy0));
+		C += outerProduct(v01, vec2(dx0, dy1));
+		C += outerProduct(v11, vec2(dx1, dy1));
+
+		D_inv *= 0.5;
+		D_inv = inverse(D_inv);
+		C *= 0.5;
+		C = C * D_inv;
+		
 		// 2 outer node halos are off limits so particles stay in particle block territory
 		cellPosition = clamp(cellPosition + dt * v * invDx, 3, dimensions - 3);
 
 		bins[mapBIndex].position[mapPIndex] = cellPosition;
 
 		uint materialId = bins[mapBIndex].materialId[mapPIndex];
-
 
 		float mass = volume * mats[materialId].params[I_RHO];
 		mat2 kirchoff;
@@ -307,13 +334,10 @@ void main()
 		}
 
 
-		coords = ivec2(cellPosition - 0.5);
-		
-		bins[mapBIndex].affine[mapPIndex] = mass * C - dt * volume * kirchoff * invD;
+		bins[mapBIndex].affine[mapPIndex] = mass * C - dt * volume * kirchoff * D_inv;
 		bins[mapBIndex].momentum[mapPIndex] = v * mass;
 
-		uvec2 cellCoords = coords - 1u;
-		uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);
+		uint cellIndex = partialMorton(uint(cellPosition.x - 1.25), uint(cellPosition.y - 1.25));
 
 		// Can be extracted from the cellsum kernel
 		if (atomicAdd(histogram[cellIndex >> 4], 1) == 0)
@@ -328,8 +352,7 @@ void main()
 	if (localIndex == 0)
 	{
 		// Grid blocks can overlap, so its atomic for safety
-		uint gridBlock = gridSubblockCellIndex >> 4;
-		if (atomicOr(gridBlockFlag[gridBlock], 1u) == 0)
-			gridBlockOffset[atomicAdd(gridX, 1u)] = gridBlock;
+		if (atomicOr(gridBlockFlag[gridSubblockIndex], 1u) == 0)
+			gridBlockOffset[atomicAdd(gridX, 1u)] = gridSubblockIndex;
 	}
 }

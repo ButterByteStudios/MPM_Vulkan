@@ -172,10 +172,9 @@ void main()
             break;
     }
 
-    uvec2 cellCoords = uvec2(cellPosition - 1.5);
+    // Interpolation base cell coords relative to particleBlocks
+    uvec2 cellCoords = uvec2(cellPosition - 1.25);
     bool outOfBounds = cellCoords.x < 2 || cellCoords.y < 2 || cellCoords.x >= pubo.dimensions - 6 || cellCoords.y >= pubo.dimensions - 6;
-
-    uvec2 blockCoords = cellCoords >> LOG2_G; // Divide by 4
 
     uint mapBIndex = totalParticleBins + gl_WorkGroupID.x;
 
@@ -197,11 +196,14 @@ void main()
 
     if (!outOfBounds)
     {
-        map[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[partialMorton(cellCoords.x, cellCoords.y)], 1);
-        
-        uint gridBlock = morton(blockCoords.x,blockCoords.y);
+        uvec2 blockCoords = cellCoords >> 2;
+        uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);
 
-        if (atomicAdd(histogram[gridBlock], 1) == 0)
+        map[bIndex].particleInCell[pIndex] = atomicAdd(cellHistogram[cellIndex], 1);
+        
+        uint gridBlock = cellIndex >> 4;
+
+        if (atomicAdd(histogram[gridBlock], 1u) == 0)
             particleBlockOffset[atomicAdd(particleX, 1u)] = gridBlock;
 
         // Grid blocks can overlap. The bottom left of the 4 used subblocks is the index of gridblockcoords

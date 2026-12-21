@@ -100,6 +100,17 @@ struct Material
 	float b;
 };
 
+struct GridBlock
+{
+	// Minus offset
+	float mMomX[16];
+	float mMomY[16];
+
+	// Plus offset
+	float pMomX[16];
+	float pMomY[16];
+};
+
 uint compact1by1(uint x)
 {
 	x &= 0x55555555;                  // x = -f-e -d-c -b-a -9-8 -7-6 -5-4 -3-2 -1-0
@@ -150,15 +161,19 @@ vec3 hash32(uvec2 q)
 	return vec3(n) * 2.328306437080797e-10;
 }
 
-vec3 qw(float x)
-{
-    float a = x + 1.5;
-    float b = x + 1.0;
-    float c = x + 0.5;
+const float pi = 3.1415927;
+const float pi2 = 6.28318530718;
+const float invPi2 = 0.15915494309;
 
-    return vec3(
-        0.5 * a * a,
-        fma(-b, b, 0.75),
-        0.5 * c * c
-    );
+// Takes in xi - xp
+float ckW(float x)
+{
+	x = abs(x);
+	return invPi2 * sin(pi2 * x) + (1.0 - x);
 }
+
+//float ckW1(float x)
+//{
+//	// pi2 * (1.0 - x ) can be fma(pi2, -x, pi2)
+//	return invPi2 * sin(pi2 * (1.0 - x)) + x;
+//}

@@ -153,6 +153,17 @@ struct alignas(8) Bin
 	// Max alignment = 8, so pad till nearest multiple of 8
 };
 
+struct alignas(4) GridBlock
+{
+	// Minus offset
+	float mMomX[16];
+	float mMomY[16];
+
+	// Plus offset
+	float pMomX[16];
+	float pMomY[16];
+};
+
 struct alignas(4) Map
 {
 	uint32_t particleMap[BIN_SIZE];
@@ -325,7 +336,6 @@ private:
 	val::AllocatedBuffer cellHistogramBuffer;
 	val::AllocatedBuffer cellOffsetBuffer;
 	std::vector<val::AllocatedBuffer> particleMapBuffers;
-	val::AllocatedBuffer strBuffer;
 
 	val::AllocatedBuffer indirectDispatchBuffer;
 
@@ -568,7 +578,7 @@ private:
 
 		std::vector<uil::InputData> neoHookeanInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Young's modulus: Stiffness of material"),
+			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 100000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material")
 		};
 		std::vector<uil::Conversion> neoHookeanConversions{
@@ -580,7 +590,6 @@ private:
 
 		std::vector<uil::InputData> naccInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
-			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("E", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000000.0f, 0, "Young's modulus: Stiffness of material"),
 			uil::InputData("v", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 0.49f, 0.4f, 0, "Poisson ratio: Incompressability of material"),
 			uil::InputData("beta", uil::InputData::InputType::SLIDER_FLOAT, 0.0f, 2.0f, 1.0f, 0, "The cohesion parameter"),
@@ -1590,10 +1599,10 @@ private:
 	{
 		std::vector<dsl::DescriptorAllocator::PoolSizeRatio> substepSizes =
 		{
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12.0f / 12.0f }
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 11.0f / 11.0f }
 		};
 
-		substepComputeDescriptorAllocator.initPool(device, 2 * 12, substepSizes);
+		substepComputeDescriptorAllocator.initPool(device, 2 * 11, substepSizes);
 
 		dsl::DescriptorLayoutBuilder substepBuilder{};
 		substepBuilder.addBinding(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // V
@@ -1607,7 +1616,6 @@ private:
 		substepBuilder.addBinding(8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CH
 		substepBuilder.addBinding(9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // GBO
 		substepBuilder.addBinding(10, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // CO
-		substepBuilder.addBinding(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); // STR
 
 		substepBuilder.build(device, VK_SHADER_STAGE_COMPUTE_BIT, substepComputeDescriptorSetLayout);
 
@@ -1619,12 +1627,12 @@ private:
 		for (size_t i = 0; i < 2; i++)
 		{
 			uint32_t binding = 0;
-			std::array<VkWriteDescriptorSet, 12> descriptorWrites{};
+			std::array<VkWriteDescriptorSet, 11> descriptorWrites{};
 
 			VkDescriptorBufferInfo vBufferInfo{};
 			vBufferInfo.buffer = vBuffer.buffer;
 			vBufferInfo.offset = 0;
-			vBufferInfo.range = sizeof(glm::vec2) * nodeCount;
+			vBufferInfo.range = sizeof(GridBlock) * paddedGridBlockCount;
 
 			binding = 0;
 			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1774,20 +1782,6 @@ private:
 			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 			descriptorWrites[binding].descriptorCount = 1;
 			descriptorWrites[binding].pBufferInfo = &cellOffsetBufferInfo;
-
-			VkDescriptorBufferInfo strBufferInfo{};
-			strBufferInfo.buffer = strBuffer.buffer;
-			strBufferInfo.offset = 0;
-			strBufferInfo.range = sizeof(float) * nodeCount;
-
-			binding = 11;
-			descriptorWrites[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[binding].dstSet = substepDescriptorSets[i];
-			descriptorWrites[binding].dstBinding = binding;
-			descriptorWrites[binding].dstArrayElement = 0;
-			descriptorWrites[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			descriptorWrites[binding].descriptorCount = 1;
-			descriptorWrites[binding].pBufferInfo = &strBufferInfo;
 
 			vkUpdateDescriptorSets(device, descriptorWrites.size(), descriptorWrites.data(), 0, nullptr);
 		}
@@ -2545,8 +2539,8 @@ private:
 		//
 
 		// V
-		std::vector<glm::vec2> v(cells);
-		bufferSize = sizeof(glm::vec2) * cells;
+		std::vector<GridBlock> v(paddedGridBlockCount);
+		bufferSize = sizeof(GridBlock) * paddedGridBlockCount;
 
 		stagingBuffer = createStagingBuffer(bufferSize);
 		memcpy(stagingBuffer.mapped, v.data(), (size_t)bufferSize);
@@ -2559,25 +2553,6 @@ private:
 
 		copyBuffer(stagingBuffer.buffer, vBuffer.buffer, bufferSize);
 		
-
-		stagingBuffer.dispose();
-		//
-
-		// STR
-		std::vector<float> str(cells);
-		bufferSize = sizeof(float) * cells;
-
-		stagingBuffer = createStagingBuffer(bufferSize);
-		memcpy(stagingBuffer.mapped, str.data(), (size_t)bufferSize);
-
-		strBuffer = bufferAllocator.create({
-			bufferSize,
-			val::BufferUsage::Storage,
-			val::BufferLifetime::Static
-			});
-
-		copyBuffer(stagingBuffer.buffer, strBuffer.buffer, bufferSize);
-
 
 		stagingBuffer.dispose();
 		//
@@ -3251,7 +3226,6 @@ private:
 		gridBlockOffsetBuffer.dispose();
 		cellOffsetBuffer.dispose();
 		particleBlockOffsetBuffer.dispose();
-		strBuffer.dispose();
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
 		{
