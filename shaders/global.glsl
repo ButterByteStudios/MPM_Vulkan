@@ -78,8 +78,9 @@ struct Bin
 	mat2[BIN_SIZE] F;
 	mat2[BIN_SIZE] affine;
 	mat2[BIN_SIZE] plastic;
-	mat2[BIN_SIZE] Hx;
-	mat2[BIN_SIZE] Hy;
+	vec2[BIN_SIZE] Hx12;
+	vec2[BIN_SIZE] Hy12;
+	vec2[BIN_SIZE] Hxy3;
 	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] V0;

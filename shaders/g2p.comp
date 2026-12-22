@@ -196,10 +196,11 @@ void main()
 		vec3 dduw = qddw(d.x);
 		vec3 ddvw = qddw(d.y);
 
-		vec2 v = vec2(0);
+		vec2 v = vec2(0.0);
 		mat2 A = mat2(0.0);
-		mat2 Hx = mat2(0);
-		mat2 Hy = mat2(0);
+		vec2 Hx12 = vec2(0.0);
+		vec2 Hy12 = vec2(0.0);
+		vec2 Hxy3 = vec2(0.0);
 
 		for (int x = 0; x <= 2; x++)
 		{
@@ -221,13 +222,12 @@ void main()
 
 				A += outerProduct(vel, gradW);
 
-				mat2 hessianWeight = invDxSqr * mat2(
-					dduw[x] * vw[y], duw[x] * dvw[y],
-					duw[x] * dvw[y], uw[x] * ddvw[y]
-				);
+				vec3 hessianWeight = invDxSqr * vec3(
+					dduw[x] * vw[y], duw[x] * dvw[y], uw[x] * ddvw[y]);
 
-				Hx += vel.x * hessianWeight;
-				Hy += vel.y * hessianWeight;
+				Hx12 += vel.x * hessianWeight.xy;
+				Hy12 += vel.y * hessianWeight.xy;
+				Hxy3 += vel * hessianWeight.z;
 			}
 		}
 		
@@ -300,8 +300,9 @@ void main()
 		
 		bins[mapBIndex].affine[mapPIndex] = mass * A - dt * volume * kirchoff * invD;
 		bins[mapBIndex].momentum[mapPIndex] = v * mass;
-		bins[mapBIndex].Hx[mapPIndex] = Hx * mass;
-		bins[mapBIndex].Hy[mapPIndex] = Hy * mass;
+		bins[mapBIndex].Hx12[mapPIndex] = Hx12 * mass * dx * dx;
+		bins[mapBIndex].Hy12[mapPIndex] = Hy12 * mass * dx * dx;
+		bins[mapBIndex].Hxy3[mapPIndex] = Hxy3 * mass * dx * dx;
 
 		uvec2 cellCoords = coords - 1u;
 		uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);

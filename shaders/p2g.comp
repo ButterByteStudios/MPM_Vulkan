@@ -140,18 +140,23 @@ void main()
 
                     vec2 r = d * pubo.dx;
 
+                    // H is premultiplied by dx * dx and stores only one diagonal
+                    vec2 Hx12 = bins[mapBIndex].Hx12[mapPIndex];
+                    vec2 Hy12 = bins[mapBIndex].Hy12[mapPIndex];
+                    vec2 Hxy3 = bins[mapBIndex].Hxy3[mapPIndex];
+
                     vec2 laplacian_v = vec2(
-                        bins[mapBIndex].Hx[mapPIndex][0][0] + bins[mapBIndex].Hx[mapPIndex][1][1],
-                        bins[mapBIndex].Hy[mapPIndex][0][0] + bins[mapBIndex].Hy[mapPIndex][1][1]
+                        Hx12.x + Hxy3.x,
+                        Hy12.x + Hxy3.y
                     );
 
                     float w = uw * vw;
 
-                    vec2 v_corrected = bins[mapBIndex].momentum[mapPIndex] - (pubo.dx * pubo.dx / 8.0) * laplacian_v;
-
+                    vec2 v_corrected = bins[mapBIndex].momentum[mapPIndex] - 0.125 * laplacian_v;
+                
                     vec2 quadratic = 0.5 * vec2(
-                        dot(r, bins[mapBIndex].Hx[mapPIndex] * r),
-                        dot(r, bins[mapBIndex].Hy[mapPIndex] * r)
+                        Hx12.x * d.x * d.x + 2.0 * Hx12.y * d.x * d.y + Hxy3.x * d.y * d.y,
+                        Hy12.x * d.x * d.x + 2.0 * Hy12.y * d.x * d.y + Hxy3.y * d.y * d.y
                     );
 
                     mom += w * (
