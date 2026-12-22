@@ -144,15 +144,15 @@ struct alignas(4) PushConstants
 struct alignas(8) Bin
 {
 	glm::mat2 F[BIN_SIZE]; // (8 + 8) * 64 = 1024
+	glm::vec2 position[BIN_SIZE]; // 8 * 32 = 256
+	float V0[BIN_SIZE]; // 4 * 32 = 128
+	uint32_t materialId[BIN_SIZE]; // 4 * 32
 	glm::mat2 affine[BIN_SIZE];
 	glm::mat2 plastic[BIN_SIZE];
 	glm::vec2 Hx12[BIN_SIZE];
 	glm::vec2 Hy12[BIN_SIZE];
 	glm::vec2 Hxy3[BIN_SIZE];
 	glm::vec2 momentum[BIN_SIZE];
-	glm::vec2 position[BIN_SIZE]; // 8 * 32 = 256
-	float V0[BIN_SIZE]; // 4 * 32 = 128
-	uint32_t materialId[BIN_SIZE]; // 4 * 32
 	// Max alignment = 8, so pad till nearest multiple of 8
 };
 
