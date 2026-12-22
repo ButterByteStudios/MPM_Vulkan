@@ -99,11 +99,6 @@ void main()
                 uint totalParticleIndex = particleOffset + i + particleInstance;
                 uint pIndex = totalParticleIndex & BIN_MASK;
 
-                vec2 momentum = vec2(0.0);
-                float mass = 0.0;
-                float strain = 0.0;
-                float volume = 0.0;
-
                 if (totalParticleIndex < particleCount + particleOffset)
                 {   
                     uint bIndex = baseBin + (totalParticleIndex >> LOG2_BIN_SIZE);
@@ -143,16 +138,36 @@ void main()
                             break;
                     }
 
-                    momentum = uw * vw *
-                        (bins[mapBIndex].affine[mapPIndex] * d * pubo.dx
-                        + bins[mapBIndex].momentum[mapPIndex]);
-                    
-                    float rho = mats[bins[mapBIndex].materialId[mapPIndex]].params[I_RHO];
-                    mass = uw * vw * bins[mapBIndex].V0[mapPIndex] * rho;
-                }
+                    vec2 r = d * pubo.dx;
 
-                m += mass;
-                mom += momentum;
+                    vec2 laplacian_v = vec2(
+                        bins[mapBIndex].Hx[mapPIndex][0][0] + bins[mapBIndex].Hx[mapPIndex][1][1],
+                        bins[mapBIndex].Hy[mapPIndex][0][0] + bins[mapBIndex].Hy[mapPIndex][1][1]
+                    );
+
+                    float w = uw * vw;
+
+                    vec2 v_corrected = bins[mapBIndex].momentum[mapPIndex] - (pubo.dx * pubo.dx / 8.0) * laplacian_v;
+
+                    vec2 quadratic = 0.5 * vec2(
+                        dot(r, bins[mapBIndex].Hx[mapPIndex] * r),
+                        dot(r, bins[mapBIndex].Hy[mapPIndex] * r)
+                    );
+
+                    mom += w * (
+                        v_corrected
+                        + bins[mapBIndex].affine[mapPIndex] * r
+                        + quadratic
+                    );
+
+                    float rho = mats[
+                        bins[mapBIndex].materialId[mapPIndex]].params[I_RHO];
+
+                    float particleMass =
+                        bins[mapBIndex].V0[mapPIndex] * rho;
+
+                    m += w * particleMass;
+                }
             }
         }
     }

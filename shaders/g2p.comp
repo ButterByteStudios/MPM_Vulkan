@@ -138,6 +138,7 @@ void main()
 {
 	float dx = pubo.dx;
 	float invDx = pubo.invDx;
+	float invDxSqr = pubo.invDx * pubo.invDx;
 	float dt = pubo.dt;
 	uint dimensions = pubo.dimensions;
 
@@ -186,63 +187,50 @@ void main()
 		
 		vec2 d = coords - cellPosition;
 
-		float dx0 = d.x * dx;
-		float dx1 = fma(d.x, dx, dx);
-		float dx2 = fma(d.x, dx, dx + dx);
+		vec3 uw = qw(d.x);
+		vec3 vw = qw(d.y);
 
-		float dy0 = d.y * dx;
-		float dy1 = fma(d.y, dx, dx);
-		float dy2 = fma(d.y, dx, dx + dx);
+		vec3 duw = qdw(d.x);
+		vec3 dvw = qdw(d.y);
 
-		vec3 wu = qw(d.x);
-		vec3 wv = qw(d.y);
+		vec3 dduw = qddw(d.x);
+		vec3 ddvw = qddw(d.y);
 
-		mat3 w = outerProduct(wv, wu);
+		vec2 v = vec2(0);
+		mat2 A = mat2(0.0);
+		mat2 Hx = mat2(0);
+		mat2 Hy = mat2(0);
 
-		int sx0 = gridStepX(coordsInBlock.x);
-		int sx1 = gridStepX(coordsInBlock.x + 1u);
+		for (int x = 0; x <= 2; x++)
+		{
+			for (int y = 0; y <= 2; y++)
+			{
+				vec2 vel = shVRGrid[gridSubblockBlockIndex(
+					coordsInBlock.x + x,
+					coordsInBlock.y + y
+				)];
 
-		int sy0 = gridStepY(coordsInBlock.y);
-		int sy1 = gridStepY(coordsInBlock.y + 1u);
+				float w = uw[x] * vw[y];
 
-		uint i00 = gridSubblockBlockIndex(coordsInBlock.x, coordsInBlock.y);
+				v += w * vel;
 
-		uint i10 = uint(int(i00) + sx0);
-		uint i20 = uint(int(i10) + sx1);
+				vec2 gradW = -invDx * vec2(
+					duw[x] * vw[y],
+					uw[x] * dvw[y]
+				);
 
-		uint i01 = uint(int(i00) + sy0);
-		uint i11 = uint(int(i10) + sy0);
-		uint i21 = uint(int(i20) + sy0);
+				A += outerProduct(vel, gradW);
 
-		uint i02 = uint(int(i01) + sy1);
-		uint i12 = uint(int(i11) + sy1);
-		uint i22 = uint(int(i21) + sy1);
+				mat2 hessianWeight = invDxSqr * mat2(
+					dduw[x] * vw[y], duw[x] * dvw[y],
+					duw[x] * dvw[y], uw[x] * ddvw[y]
+				);
 
-		vec2 v00 = w[0][0] * shVRGrid[i00];
-		vec2 v10 = w[1][0] * shVRGrid[i10];
-		vec2 v20 = w[2][0] * shVRGrid[i20];
-
-		vec2 v01 = w[0][1] * shVRGrid[i01];
-		vec2 v11 = w[1][1] * shVRGrid[i11];
-		vec2 v21 = w[2][1] * shVRGrid[i21];
-
-		vec2 v02 = w[0][2] * shVRGrid[i02];
-		vec2 v12 = w[1][2] * shVRGrid[i12];
-		vec2 v22 = w[2][2] * shVRGrid[i22];
-
-		vec2 v = v00 + v10 + v20 + 
-				v01 + v11 + v21 + 
-				v02 + v12 + v22;
-
-		mat2 C = mat2(0);
-		C[0] = ((v00 + v01 + v02) * dx0 +
-			(v10 + v11 + v12) * dx1 + 
-			(v20 + v21 + v22) * dx2) * invD;
-
-		C[1] = (dy0 * (v00 + v10 + v20) +
-			dy1 * (v01 + v11 + v21) +
-			dy2 * (v02 + v12 + v22)) * invD;
-
+				Hx += vel.x * hessianWeight;
+				Hy += vel.y * hessianWeight;
+			}
+		}
+		
 		// 2 outer node halos are off limits so particles stay in particle block territory
 		cellPosition = clamp(cellPosition + dt * v * invDx, 3, dimensions - 3);
 
@@ -257,7 +245,7 @@ void main()
 		if (dt > 0)
 		{
 			float alpha;
-			mat2 E = matrixExp(C * dt);
+			mat2 E = matrixExp(A * dt);
 			mat2 F;
 			float J;
 		
@@ -284,10 +272,10 @@ void main()
 					vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
 					break;
 				case TAIT_EOS:
-					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (C[0][0] + C[1][1]));
+					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (A[0][0] + A[1][1]));
 					F = mat2(J, 0.0, 0.0, 0.0);
 					taitEOS(J, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
-					viscosity(C, mats[materialId].params[I_DYN_VIS], kirchoff);
+					viscosity(A, mats[materialId].params[I_DYN_VIS], kirchoff);
 					break;
 				case SNOW:
 					F = E * bins[mapBIndex].F[mapPIndex];
@@ -296,10 +284,10 @@ void main()
 					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
 					break;
 				case OLDROYS_B:
-					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (C[0][0] + C[1][1]));
+					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (A[0][0] + A[1][1]));
 					F = mat2(J, 0.0, 0.0, 0.0);
 					mat2 bOB = bins[mapBIndex].plastic[mapPIndex];
-					oldroysB(J, bOB, E, C, dt, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_MUN], mats[materialId].params[I_INV_WI], kirchoff);
+					oldroysB(J, bOB, E, A, dt, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_MUN], mats[materialId].params[I_INV_WI], kirchoff);
 					bins[mapBIndex].plastic[mapPIndex] = bOB;
 					break;
 			}
@@ -310,8 +298,10 @@ void main()
 
 		coords = ivec2(cellPosition - 0.5);
 		
-		bins[mapBIndex].affine[mapPIndex] = mass * C - dt * volume * kirchoff * invD;
+		bins[mapBIndex].affine[mapPIndex] = mass * A - dt * volume * kirchoff * invD;
 		bins[mapBIndex].momentum[mapPIndex] = v * mass;
+		bins[mapBIndex].Hx[mapPIndex] = Hx * mass;
+		bins[mapBIndex].Hy[mapPIndex] = Hy * mass;
 
 		uvec2 cellCoords = coords - 1u;
 		uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);

@@ -78,6 +78,8 @@ struct Bin
 	mat2[BIN_SIZE] F;
 	mat2[BIN_SIZE] affine;
 	mat2[BIN_SIZE] plastic;
+	mat2[BIN_SIZE] Hx;
+	mat2[BIN_SIZE] Hy;
 	vec2[BIN_SIZE] momentum;
 	vec2[BIN_SIZE] position;
 	float[BIN_SIZE] V0;
@@ -168,6 +170,25 @@ vec3 qw(float x)
     );
 }
 
+vec3 qdw(float x)
+{
+	return vec3( 
+		1.5 + x,
+		-2.0 * x - 2.0,
+		x + 0.5
+	);
+}
+
+vec3 qddw(float x)
+{
+	return vec3(
+		1.0,
+		-2.0,
+		1.0
+	);
+}
+
+// X is negative
 float qw0(float x)
 {
 	float xp = 1.5 + x;
@@ -179,8 +200,10 @@ float qw1(float x)
     return fma(-x, x, 0.75);
 }
 
+// X is positive
 float qw2(float x)
 {
-	float xp = x - 1.5;
+	float xp = 1.5 - x;
 	return 0.5 * xp * xp;
 }
+
