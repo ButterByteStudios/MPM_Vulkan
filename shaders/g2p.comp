@@ -201,6 +201,7 @@ void main()
 		vec2 Hx12 = vec2(0.0);
 		vec2 Hy12 = vec2(0.0);
 		vec2 Hxy3 = vec2(0.0);
+		vec2 lapV = vec2(0.0);
 
 		for (int x = 0; x <= 2; x++)
 		{
@@ -228,6 +229,12 @@ void main()
 				Hx12 += vel.x * hessianWeight.xy;
 				Hy12 += vel.y * hessianWeight.xy;
 				Hxy3 += vel * hessianWeight.z;
+
+				// Stabilization
+				lapV += 4.0 * pubo.invDx * pubo.invDx 
+                    * dot(gradW, (d + vec2(x * dx, y * dx)) * pubo.dx) 
+                    - 2.0 * w
+					* vel;
 			}
 		}
 		
@@ -235,11 +242,10 @@ void main()
 		cellPosition = clamp(cellPosition + dt * v * invDx, 3, dimensions - 3);
 
 		bins[mapBIndex].position[mapPIndex] = cellPosition;
-
 		uint materialId = bins[mapBIndex].materialId[mapPIndex];
+		float rho = mats[materialId].params[I_RHO];
+		float mass = volume * rho;
 
-
-		float mass = volume * mats[materialId].params[I_RHO];
 		mat2 kirchoff;
 
 		if (dt > 0)
@@ -248,61 +254,68 @@ void main()
 			mat2 E = matrixExp(A * dt);
 			mat2 F;
 			float J;
+			float waveSpeed = 1.0;
 		
 			switch (mats[materialId].materialType) 
 			{
 				case NEO_HOOKEAN:
 					F = E * bins[mapBIndex].F[mapPIndex];
-					kirchoff = neoHookean(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU]);
+					kirchoff = neoHookean(F, rho, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], waveSpeed);
 					break;
 				case NACC:
 					F = E * bins[mapBIndex].F[mapPIndex];
 					alpha = bins[mapBIndex].plastic[mapPIndex][0][0];
-					nonAssociativeCamClay(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff);
+					nonAssociativeCamClay(F, rho, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_BETA], mats[materialId].params[I_M], mats[materialId].params[I_XI], alpha, kirchoff, waveSpeed);
 					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
 					break;
 				case NADP:
 					F = E * bins[mapBIndex].F[mapPIndex];
 					alpha = bins[mapBIndex].plastic[mapPIndex][0][0];
-					druckerPrager(F, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff);
+					druckerPrager(F, rho, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_H0], mats[materialId].params[I_H1], mats[materialId].params[I_H2], mats[materialId].params[I_H3], alpha, kirchoff, waveSpeed);
 					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
 					break;
 				case VON_MISES:
 					F = E * bins[mapBIndex].F[mapPIndex];
-					vonMisesProject(F, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff);
+					vonMisesProject(F, rho, mats[materialId].params[I_K], mats[materialId].params[I_MU], mats[materialId].params[I_TAU_Y], kirchoff, waveSpeed);
 					break;
 				case TAIT_EOS:
 					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (A[0][0] + A[1][1]));
 					F = mat2(J, 0.0, 0.0, 0.0);
-					taitEOS(J, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff);
+					taitEOS(J, rho, mats[materialId].params[I_K], mats[materialId].params[I_GAMMA], kirchoff, waveSpeed);
 					viscosity(A, mats[materialId].params[I_DYN_VIS], kirchoff);
 					break;
 				case SNOW:
 					F = E * bins[mapBIndex].F[mapPIndex];
 					alpha = bins[mapBIndex].plastic[mapPIndex][0][0];
-					snowPlasticity(F, alpha, mats[materialId].params[I_THETA_C], mats[materialId].params[I_THETA_S], mats[materialId].params[I_MU], mats[materialId].params[I_LAMBDA], mats[materialId].params[I_XI], kirchoff);
+					snowPlasticity(F, rho, alpha, mats[materialId].params[I_THETA_C], mats[materialId].params[I_THETA_S], mats[materialId].params[I_MU], mats[materialId].params[I_LAMBDA], mats[materialId].params[I_XI], kirchoff, waveSpeed);
 					bins[mapBIndex].plastic[mapPIndex][0][0] = alpha;
 					break;
 				case OLDROYS_B:
 					J = bins[mapBIndex].F[mapPIndex][0][0] * exp(dt * (A[0][0] + A[1][1]));
 					F = mat2(J, 0.0, 0.0, 0.0);
 					mat2 bOB = bins[mapBIndex].plastic[mapPIndex];
-					oldroysB(J, bOB, E, A, dt, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_MUN], mats[materialId].params[I_INV_WI], kirchoff);
+					oldroysB(J, rho, bOB, E, A, dt, mats[materialId].params[I_LAMBDA], mats[materialId].params[I_MU], mats[materialId].params[I_MUN], mats[materialId].params[I_INV_WI], kirchoff, waveSpeed);
 					bins[mapBIndex].plastic[mapPIndex] = bOB;
 					break;
 			}
 
+			
+			bins[mapBIndex].lapV[mapPIndex] = lapV * waveSpeed * mass; // scale by wavespeed
 			bins[mapBIndex].F[mapPIndex] = F;
 		}
 
-
 		coords = ivec2(cellPosition - 0.5);
-		
+
+		// Precompute mass weighing and square dx multiplication;
+		Hx12 *= mass * dx * dx;
+		Hy12 *= mass * dx * dx;
+		Hxy3 *= mass * dx * dx;
+	
 		bins[mapBIndex].affine[mapPIndex] = mass * A - dt * volume * kirchoff * invD;
-		bins[mapBIndex].momentum[mapPIndex] = v * mass;
-		bins[mapBIndex].Hx12[mapPIndex] = Hx12 * mass * dx * dx;
-		bins[mapBIndex].Hy12[mapPIndex] = Hy12 * mass * dx * dx;
-		bins[mapBIndex].Hxy3[mapPIndex] = Hxy3 * mass * dx * dx;
+		bins[mapBIndex].momentum[mapPIndex] = v * mass - vec2(Hx12.x + Hxy3.x, Hy12.x + Hxy3.y) * 0.125;
+		bins[mapBIndex].Hx12[mapPIndex] = Hx12;
+		bins[mapBIndex].Hy12[mapPIndex] = Hy12;
+		bins[mapBIndex].Hxy3[mapPIndex] = Hxy3;
 
 		uvec2 cellCoords = coords - 1u;
 		uint cellIndex = partialMorton(cellCoords.x, cellCoords.y);

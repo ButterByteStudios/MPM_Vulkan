@@ -152,6 +152,7 @@ struct alignas(8) Bin
 	glm::vec2 Hx12[BIN_SIZE];
 	glm::vec2 Hy12[BIN_SIZE];
 	glm::vec2 Hxy3[BIN_SIZE];
+	glm::vec2 lapV[BIN_SIZE];
 	glm::vec2 momentum[BIN_SIZE];
 	// Max alignment = 8, so pad till nearest multiple of 8
 };
@@ -342,7 +343,7 @@ private:
 	std::vector<val::AllocatedBuffer> eraserBuffers;
 	std::vector<val::AllocatedBuffer> interactBuffers;
 
-	uint32_t dimensions = 1 << 9;
+	uint32_t dimensions = 1 << 8;
 	uint32_t nodeCount = dimensions * dimensions;
 	uint32_t validNodeCount = (dimensions - 4) * (dimensions - 4);
 	uint32_t gridBlockDimensions = dimensions / 4;
@@ -583,7 +584,11 @@ private:
 			[](const uil::Parameters& p) { return p[1] * p[2] / ((1 + p[2]) * (1 - 2 * p[2])); },
 			[](const uil::Parameters& p) { return p[1] / (2.0 + 2.0 * p[2]); }
 		};
-		materialsManager->addMaterialType("Hyper-elastic", neoHookeanInputs, neoHookeanConversions);
+		materialsManager->addMaterialType(
+			"Hyper-elastic", 
+			neoHookeanInputs,
+			neoHookeanConversions
+		);
 
 		std::vector<uil::InputData> naccInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
@@ -601,7 +606,12 @@ private:
 			[](const uil::Parameters& p) { return (6.0 * glm::sin(glm::radians(p[4]))) / (3.0f - glm::sin(glm::radians(p[4]))); }, // M
 			[](const uil::Parameters& p) { return p[5]; }, // xi
 		};
-		materialsManager->addMaterialType("Non-associative cam clay", naccInputs, naccConversions);
+
+		materialsManager->addMaterialType(
+			"Non-associative cam clay", 
+			naccInputs, 
+			naccConversions
+		);
 
 		std::vector<uil::InputData> nadpInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1400.0f, 0, "Density in kg/m^2"),
@@ -621,7 +631,11 @@ private:
 			[](const uil::Parameters& p) { return glm::radians(p[5]); }, // h_2
 			[](const uil::Parameters& p) { return glm::radians(p[6]); }, // h_3
 		};
-		materialsManager->addMaterialType("drucker prager", nadpInputs, nadpConversions);
+		materialsManager->addMaterialType(
+			"drucker prager",
+			nadpInputs, 
+			nadpConversions
+		);
 
 		std::vector<uil::InputData> vonMisesInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
@@ -635,7 +649,11 @@ private:
 			[](const uil::Parameters& p) { return p[1] / (2.0 + 2.0 * p[2]); }, // E and v to mu
 			[](const uil::Parameters& p) { return p[3] * 1000000.0f; }, // Megapascal to pascal
 		};
-		materialsManager->addMaterialType("Von-Mises", vonMisesInputs, vonMisesConversions);
+		materialsManager->addMaterialType(
+			"Von-Mises", 
+			vonMisesInputs, 
+			vonMisesConversions
+		);
 
 		std::vector<uil::InputData> taitEOSInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 1000.0f, 0, "Density in kg/m^2"),
@@ -649,7 +667,11 @@ private:
 			[](const uil::Parameters& p) { return p[2]; }, // gamma
 			[](const uil::Parameters& p) { return p[3]; }, // dynamic viscosity
 		};
-		materialsManager->addMaterialType("Tait EOS", taitEOSInputs, taitEOSConversions);
+		materialsManager->addMaterialType(
+			"Tait EOS", 
+			taitEOSInputs, 
+			taitEOSConversions
+		);
 
 		std::vector<uil::InputData> snowInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 400.0f, 0, "Density in kg/m^2"),
@@ -667,7 +689,12 @@ private:
 			[](const uil::Parameters& p) { return p[4]; }, // Theta_S
 			[](const uil::Parameters& p) { return p[5]; } // Xi
 		};
-		materialsManager->addMaterialType("Snow plasticity", snowInputs, snowConversions, 1.0f);
+		materialsManager->addMaterialType(
+			"Snow plasticity",
+			snowInputs, 
+			snowConversions,
+			1.0f
+		);
 
 		std::vector<uil::InputData> oldroysBInputs{
 			uil::InputData("Density", uil::InputData::InputType::INPUT_FLOAT, 1.0f, 100.0f, 3.0f, 0, "Density in kg/m^2"),
@@ -683,7 +710,12 @@ private:
 			[](const uil::Parameters& p) { return p[3]; }, // muN
 			[](const uil::Parameters& p) { return 1.0f / p[4]; } // invWi
 		};
-		materialsManager->addMaterialType("Oldroys B", oldroysBInputs, oldroysBConversions, 1.0f);
+		materialsManager->addMaterialType(
+			"Oldroys B", 
+			oldroysBInputs, 
+			oldroysBConversions,
+			1.0f
+		);
 						
 		materialsManager->createMaterial(0);
 		materialsManager->createMaterial(1);

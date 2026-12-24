@@ -169,8 +169,14 @@ mat2 matrixExp(mat2 L)
     );
 }
 
-mat2 neoHookean(mat2 F, float lambda, float mu)
+mat2 neoHookean(
+    mat2 F, 
+    float rho,
+    float lambda, 
+    float mu,
+    out float waveSpeed)
 {
+    waveSpeed = sqrt((lambda + 2.0 * mu) / rho);
 	float J = determinant(F);
 	mat2 F_T = transpose(F);
 	return mu * (F * F_T - mat2(1.0)) + (lambda * log(J)) * mat2(1.0);	
@@ -178,15 +184,19 @@ mat2 neoHookean(mat2 F, float lambda, float mu)
 
 void nonAssociativeCamClay(
     inout mat2 Fe_trial,
+    float rho,
     float k,
     float mu,
     float beta,
     float M,
     float xi,
     inout float alpha,
-    out mat2 tau
+    out mat2 tau,
+    out float waveSpeed
 )
 {
+    waveSpeed = sqrt((k + 1.33333333333 * mu) / rho);
+
 	mat2 U, V;
     vec2 sigma;
 
@@ -302,6 +312,7 @@ void nonAssociativeCamClay(
 
 void druckerPrager(
     inout mat2 Fe_trial,
+    float rho,
     float lambda,
     float mu,
     float h_0,
@@ -309,8 +320,11 @@ void druckerPrager(
     float h_2,
     float h_3,
     inout float alpha,
-    out mat2 tau)
+    out mat2 tau,
+    out float waveSpeed)
 {
+    waveSpeed = sqrt((lambda + 2.0 * mu) / rho);
+
 	mat2 U, V;
     vec2 sigma;
 
@@ -365,12 +379,16 @@ void druckerPrager(
 
 void vonMisesProject(
     inout mat2 Fe_trial,
+    float rho,
     float k,
     float mu,
     float tau_y,
-    out mat2 tau
+    out mat2 tau,
+    out float waveSpeed
 )
 {
+    waveSpeed = sqrt((k + 1.33333333333 * mu) / rho);
+
     mat2 U, V;
     vec2 sigma;
 
@@ -438,12 +456,15 @@ void vonMisesProject(
 
 void taitEOS(
     float J,
+    float rho,
     float k,
     float gamma,
-    out mat2 tau
+    out mat2 tau,
+    out float waveSpeed
 )
 {
-    float pressure = k / gamma * (pow(J, -gamma) - 1.0);
+    waveSpeed = sqrt(k * gamma / rho * pow(J, 1.0 - gamma));
+    float pressure = k * (pow(J, -gamma) - 1.0);
     tau = J * -pressure * mat2(1.0);
 }
 
@@ -462,13 +483,15 @@ void viscosity(
 
 void snowPlasticity(
     inout mat2 F,
+    float rho,
     inout float Jp,
     float theta_c,
     float theta_s,
     float mu,
     float lambda,
     float xi,
-    out mat2 tau
+    out mat2 tau,
+    out float waveSpeed
 )
 {
     mat2 U;
@@ -488,6 +511,8 @@ void snowPlasticity(
     mu = mu * exp(xi * (1.0 - Jp));
     lambda = lambda * exp(xi * (1.0 - Jp));
 
+    waveSpeed = sqrt((lambda + 2.0 * mu) / rho);
+
     mat2 R;
     mat2 S;
     polarDecompose2x2(F, R, S);
@@ -497,6 +522,7 @@ void snowPlasticity(
 
 void oldroysB(
     float J,
+    float rho,
     inout mat2 bOB,
     mat2 E,
     mat2 C,
@@ -505,9 +531,12 @@ void oldroysB(
     float mu,
     float muN,
     float invWi,
-    out mat2 tau
+    out mat2 tau,
+    out float waveSpeed
 )
 {
+    waveSpeed = sqrt((lambda + 2.0 * mu) / rho);
+
     // Second order strang splitting for Oldroyd-B tensor
     float r = exp(-0.5 * dt * invWi);
     

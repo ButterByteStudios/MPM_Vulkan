@@ -34,7 +34,7 @@ namespace uil
 		bool renderInput(void* param, uint32_t& uiId);
 	};
 
-	struct alignas(16) MaterialLayout
+	struct alignas(4) MaterialLayout
 	{
 		// i0 = rho
 		// i1 = 0: lambda, 1: k

@@ -69,6 +69,7 @@ void main()
     float m = 0.0;
     float vol = 0.0;
     float str = 0.0;
+    vec2 laplacianWeight = vec2(0.0);
 
     for (int x = -1; x <= 1; x++)
     {
@@ -111,17 +112,22 @@ void main()
 
                     float uw;
                     float vw;
+                    float udw;
+                    float vdw;
 
                     switch (x)
                     {
                         case -1:
                             uw = qw2(d.x);
+                            udw = qdw2(d.x);
                             break;
                         case 0:
                             uw = qw1(d.x);
+                            udw = qdw1(d.x);
                             break;
                         case 1:
                             uw = qw0(d.x);
+                            udw = qdw0(d.x);
                             break;
                     }
 
@@ -129,38 +135,35 @@ void main()
                     {
                         case -1:
                             vw = qw2(d.y);
+                            vdw = qdw2(d.y);
                             break;
                         case 0:
                             vw = qw1(d.y);
+                            vdw = qdw1(d.y);
                             break;
                         case 1:
                             vw = qw0(d.y);
+                            vdw = qdw0(d.y);
                             break;
                     }
 
-                    vec2 r = d * pubo.dx;
-
-                    // H is premultiplied by dx * dx and stores only one diagonal
+                    // H is premultiplied by dx * dx and weighed by mass and stores only one off-diagonal
                     vec2 Hx12 = bins[mapBIndex].Hx12[mapPIndex];
                     vec2 Hy12 = bins[mapBIndex].Hy12[mapPIndex];
                     vec2 Hxy3 = bins[mapBIndex].Hxy3[mapPIndex];
 
-                    vec2 laplacian_v = vec2(
-                        Hx12.x + Hxy3.x,
-                        Hy12.x + Hxy3.y
-                    );
-
                     float w = uw * vw;
-
-                    vec2 v_corrected = bins[mapBIndex].momentum[mapPIndex] - 0.125 * laplacian_v;
+                    vec2 mom_corrected = bins[mapBIndex].momentum[mapPIndex];
                 
                     vec2 quadratic = 0.5 * vec2(
                         Hx12.x * d.x * d.x + 2.0 * Hx12.y * d.x * d.y + Hxy3.x * d.y * d.y,
                         Hy12.x * d.x * d.x + 2.0 * Hy12.y * d.x * d.y + Hxy3.y * d.y * d.y
                     );
 
+                    vec2 r = d * pubo.dx;
+
                     mom += w * (
-                        v_corrected
+                        mom_corrected
                         + bins[mapBIndex].affine[mapPIndex] * r
                         + quadratic
                     );
@@ -172,17 +175,18 @@ void main()
                         bins[mapBIndex].V0[mapPIndex] * rho;
 
                     m += w * particleMass;
+
+                    // Stabilization
+                    laplacianWeight += 4.0 * pubo.invDx * pubo.invDx 
+                        * dot(vec2(udw * vw, uw * vdw), r) 
+                        - 2.0 * w 
+                        * bins[mapBIndex].lapV[mapPIndex];
                 }
             }
         }
     }
 
-    // 1111111111111111
-    // -2-2-2-2-2-2-2-2
-    // ---4---4---4---4
-    // -------8-------8
-    // ---------------16
-
+    mom += laplacianWeight * -(1.0 / 64.0) * pubo.dx * pubo.dx * pubo.dx * pubo.dt;
     mom = subgroupClusteredAdd(mom, 8);
     m = subgroupClusteredAdd(m, 8);
 

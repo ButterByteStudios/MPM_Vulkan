@@ -84,6 +84,7 @@ struct Bin
 	vec2[BIN_SIZE] Hx12;
 	vec2[BIN_SIZE] Hy12;
 	vec2[BIN_SIZE] Hxy3;
+	vec2[BIN_SIZE] lapV;
 	vec2[BIN_SIZE] momentum;
 };
 
@@ -206,5 +207,20 @@ float qw2(float x)
 {
 	float xp = 1.5 - x;
 	return 0.5 * xp * xp;
+}
+
+float qdw0(float x)
+{
+	return 1.5 + x;
+}
+
+float qdw1(float x)
+{
+	return -2.0 * x;
+}
+
+float qdw2(float x)
+{
+	return x - 1.5;
 }
 
